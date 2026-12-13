@@ -1,0 +1,281 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+export type Mood =
+  | 'calm'
+  | 'anxious'
+  | 'low'
+  | 'angry'
+  | 'hopeful'
+  | 'overwhelmed'
+  | 'okay'
+
+export type Pacing = 'slow' | 'normal' | 'fast'
+export type MessageLength = 'concise' | 'balanced' | 'detailed'
+export type ThemeMode = 'night' | 'paper'
+export type TextSize = 'sm' | 'md' | 'lg'
+
+export interface Preferences {
+  pacing: Pacing
+  messageLength: MessageLength
+  theme: ThemeMode
+  textSize: TextSize
+  reduceMotion: boolean
+  showMoodCheckin: boolean
+}
+
+export interface Message {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  at: number
+  mood?: Mood | null
+  crisis?: boolean
+}
+
+export interface ChatSession {
+  id: string
+  title: string
+  createdAt: number
+  updatedAt: number
+  mood: Mood | null
+  messages: Message[]
+  safetyAcknowledged: boolean
+}
+
+export interface AppState {
+  sessions: ChatSession[]
+  activeId: string | null
+  prefs: Preferences
+  draft: string
+  typingFor: string | null
+  isBreathing: boolean
+  isFocusMode: boolean
+  settingsOpen: boolean
+  sidebarOpen: boolean
+  lastError: string | null
+
+  createSession: () => string
+  selectSession: (id: string) => void
+  deleteSession: (id: string) => void
+  renameSession: (id: string, title: string) => void
+  addMessage: (sessionId: string, message: Omit<Message, 'id' | 'at'> & { at?: number }) => string
+  updateMessage: (sessionId: string, messageId: string, patch: Partial<Message>) => void
+  setMood: (mood: Mood | null) => void
+  setDraft: (draft: string) => void
+  setTypingFor: (id: string | null) => void
+  setPreferences: (prefs: Partial<Preferences>) => void
+  toggleFocusMode: () => void
+  setBreathing: (open: boolean) => void
+  setSettingsOpen: (open: boolean) => void
+  setSidebarOpen: (open: boolean) => void
+  acknowledgeSafety: () => void
+  setError: (message: string | null) => void
+  clearHistory: () => void
+}
+
+export const DEFAULT_TITLE = 'New conversation'
+
+const defaultPreferences: Preferences = {
+  pacing: 'normal',
+  messageLength: 'balanced',
+  theme: 'night',
+  textSize: 'md',
+  reduceMotion: false,
+  showMoodCheckin: true,
+}
+
+function uid() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function makeSession(): ChatSession {
+  const now = Date.now()
+  return {
+    id: uid(),
+    title: DEFAULT_TITLE,
+    createdAt: now,
+    updatedAt: now,
+    mood: null,
+    messages: [],
+    safetyAcknowledged: false,
+  }
+}
+
+function titleFrom(text: string) {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (line.length <= 44) return line || DEFAULT_TITLE
+  return `${line.slice(0, 44).trimEnd()}…`
+}
+
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
+      sessions: [],
+      activeId: null,
+      prefs: defaultPreferences,
+      draft: '',
+      typingFor: null,
+      isBreathing: false,
+      isFocusMode: false,
+      settingsOpen: false,
+      sidebarOpen: false,
+      lastError: null,
+
+      createSession: () => {
+        const state = get()
+        const current = state.sessions.find((s) => s.id === state.activeId)
+        if (current && current.messages.length === 0) return current.id
+
+        const fresh = makeSession()
+        set((state) => ({
+          sessions: [
+            fresh,
+            ...state.sessions.filter((s) => s.messages.length > 0 || s.id === state.activeId),
+          ],
+          activeId: fresh.id,
+          draft: '',
+          isFocusMode: false,
+          sidebarOpen: false,
+          lastError: null,
+        }))
+        return fresh.id
+      },
+
+      selectSession: (id) =>
+        set({ activeId: id, isFocusMode: false, sidebarOpen: false, lastError: null }),
+
+      deleteSession: (id) =>
+        set((state) => {
+          const sessions = state.sessions.filter((s) => s.id !== id)
+          const activeId =
+            state.activeId === id ? sessions[0]?.id ?? null : state.activeId
+          return { sessions, activeId }
+        }),
+
+      renameSession: (id, title) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === id ? { ...s, title: title.trim().slice(0, 80) || DEFAULT_TITLE } : s
+          ),
+        })),
+
+      addMessage: (sessionId, message) => {
+        const id = uid()
+        set((state) => ({
+          sessions: state.sessions.map((s) => {
+            if (s.id !== sessionId) return s
+            const isFirstUser = s.messages.every((m) => m.role !== 'user') && message.role === 'user'
+            return {
+              ...s,
+              title: isFirstUser && s.title === DEFAULT_TITLE ? titleFrom(message.content) : s.title,
+              updatedAt: Date.now(),
+              safetyAcknowledged: message.crisis ? false : s.safetyAcknowledged,
+              messages: [...s.messages, { ...message, id, at: message.at ?? Date.now() }],
+            }
+          }),
+        }))
+        return id
+      },
+
+      updateMessage: (sessionId, messageId, patch) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === sessionId
+              ? {
+                  ...s,
+                  messages: s.messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m)),
+                }
+              : s
+          ),
+        })),
+
+      setMood: (mood) =>
+        set((state) => {
+          if (!state.activeId) return {}
+          return {
+            sessions: state.sessions.map((s) =>
+              s.id === state.activeId ? { ...s, mood, updatedAt: Date.now() } : s
+            ),
+          }
+        }),
+
+      setDraft: (draft) => set({ draft }),
+
+      setTypingFor: (id) => set({ typingFor: id }),
+
+      setPreferences: (prefs) =>
+        set((state) => ({ prefs: { ...state.prefs, ...prefs } })),
+
+      toggleFocusMode: () => set((state) => ({ isFocusMode: !state.isFocusMode })),
+
+      setBreathing: (open) => set({ isBreathing: open }),
+
+      setSettingsOpen: (open) => set({ settingsOpen: open }),
+
+      setSidebarOpen: (open) => set({ sidebarOpen: open }),
+
+      acknowledgeSafety: () =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === state.activeId ? { ...s, safetyAcknowledged: true } : s
+          ),
+        })),
+
+      setError: (message) => set({ lastError: message }),
+
+      clearHistory: () => {
+        const fresh = makeSession()
+        set({
+          sessions: [fresh],
+          activeId: fresh.id,
+          draft: '',
+          typingFor: null,
+          isFocusMode: false,
+          lastError: null,
+        })
+      },
+    }),
+    {
+      name: 'kai-chat-v2',
+      version: 1,
+      partialize: (state) => ({
+        sessions: state.sessions.slice(0, 60),
+        activeId: state.activeId,
+        prefs: state.prefs,
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return
+        if (!state.sessions?.length) {
+          const fresh = makeSession()
+          state.sessions = [fresh]
+          state.activeId = fresh.id
+        } else if (!state.activeId || !state.sessions.some((s) => s.id === state.activeId)) {
+          state.activeId = state.sessions[0].id
+        }
+      },
+    }
+  )
+)
+
+export function activeSession(state: AppState): ChatSession | null {
+  return state.sessions.find((s) => s.id === state.activeId) ?? null
+}
+
+export function sessionToMarkdown(session: ChatSession): string {
+  const lines = [
+    `# ${session.title}`,
+    '',
+    `Exported ${new Date().toLocaleString()}`,
+    '',
+    ...session.messages.map((m) => {
+      const who = m.role === 'user' ? 'You' : 'Kai'
+      return `**${who}** · ${new Date(m.at).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      })}\n\n${m.content}\n`
+    }),
+  ]
+  return lines.join('\n')
+}
