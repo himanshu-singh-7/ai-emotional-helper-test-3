@@ -22,7 +22,7 @@ function downloadSession(session) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `kai-${session.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'chat'}.md`
+  link.download = `ocita-${session.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'chat'}.md`
   link.click()
   URL.revokeObjectURL(url)
 }
@@ -297,7 +297,7 @@ function SidebarBody({ onClose }) {
           <SlidersHorizontal className="h-4 w-4" /> Settings
         </button>
         <p className="mt-2 px-3 text-[0.66rem] leading-relaxed text-soft/70">
-          Kai is an AI companion, not a therapist. Chats stay on this device.
+          Ocita is an AI companion, not a therapist. Chats stay on this device.
         </p>
       </div>
     </div>

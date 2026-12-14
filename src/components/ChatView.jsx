@@ -32,7 +32,7 @@ function TypingIndicator() {
             />
           ))}
         </span>
-        <span className="text-[0.74rem] text-soft">Kai is sitting with that</span>
+        <span className="text-[0.74rem] text-soft">Ocita is sitting with that</span>
       </div>
     </motion.div>
   )
@@ -54,7 +54,7 @@ function ErrorBanner() {
     >
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--danger))]" />
       <div className="min-w-0 flex-1">
-        <p className="text-[0.82rem] text-ink">Kai could not answer just now.</p>
+        <p className="text-[0.82rem] text-ink">Ocita could not answer just now.</p>
         <p className="mt-0.5 text-[0.74rem] leading-relaxed text-soft">
           {error} This is a connection problem, not something you did.
         </p>
@@ -87,18 +87,52 @@ function ErrorBanner() {
   )
 }
 
+function QuickFollowUps({ onPick }) {
+  const suggestions = [
+    'Give me an honest take, gently',
+    'Help me pick one tiny step',
+    'Just sit with this a minute',
+  ]
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="flex flex-wrap gap-1.5 pl-9 pt-1"
+      aria-label="Quick replies"
+    >
+      {suggestions.map((text) => (
+        <button
+          key={text}
+          type="button"
+          onClick={() => onPick(text)}
+          className="pill hover:border-[hsl(var(--accent))]/40"
+        >
+          {text}
+        </button>
+      ))}
+    </motion.div>
+  )
+}
+
 export function ChatView() {
   const session = useAppStore((s) => s.sessions.find((x) => x.id === s.activeId))
   const typingFor = useAppStore((s) => s.typingFor)
   const activeId = useAppStore((s) => s.activeId)
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
+  const { send } = useChat()
   const endRef = React.useRef(null)
   const hasMounted = React.useRef(false)
 
   const messages = session?.messages ?? []
   const shown = isFocusMode ? messages.slice(-8) : messages
   const isTyping = typingFor && typingFor === activeId
+  const lastMessage = shown[shown.length - 1]
+  const showQuickReplies =
+    !isTyping &&
+    lastMessage?.role === 'assistant' &&
+    !session?.messages.some((m) => m.crisis)
 
   React.useEffect(() => {
     if (!hasMounted.current) {
@@ -117,7 +151,7 @@ export function ChatView() {
       className="overlay-scroll relative z-10 flex-1 overflow-y-auto"
       role="log"
       aria-live="polite"
-      aria-label="Conversation with Kai"
+      aria-label="Conversation with Ocita"
     >
       <div className="mx-auto flex min-h-full max-w-chat flex-col px-4 py-7 md:px-6 md:py-9">
         {messages.length === 0 ? (
@@ -138,6 +172,7 @@ export function ChatView() {
                 />
               ))}
             </AnimatePresence>
+            {showQuickReplies && <QuickFollowUps onPick={send} />}
           </div>
         )}
 

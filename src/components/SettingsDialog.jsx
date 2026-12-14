@@ -81,7 +81,7 @@ export function SettingsDialog() {
       open={open}
       onOpenChange={setOpen}
       title="Make this room yours"
-      description="Small changes to how Kai talks and how this place feels."
+      description="Small changes to how Ocita talks and how this place feels."
       className="max-w-xl"
     >
       <div className="divide-y divide-[hsl(var(--ink))]/[0.08]">
@@ -93,13 +93,13 @@ export function SettingsDialog() {
               onChange={(theme) => setPreferences({ theme })}
               options={[
                 { value: 'night', label: 'Night' },
-                { value: 'paper', label: 'Paper' },
+                { value: 'paper', label: 'Daylight' },
               ]}
             />
           </div>
         </Row>
 
-        <Row title="Reading size" hint="Kai’s words, not the whole app.">
+        <Row title="Reading size" hint="Ocita’s words, not the whole app.">
           <div className="w-[10.5rem]">
             <Segmented
               label="Reading size"
@@ -115,9 +115,28 @@ export function SettingsDialog() {
         </Row>
 
         <div className="py-3">
+          <p className="text-[0.84rem] font-medium text-ink">How Ocita meets you</p>
+          <p className="mt-0.5 text-[0.72rem] text-soft">
+            Honest friend shares gentle reality-checks without attacking your ego.
+          </p>
+          <div className="mt-2.5">
+            <Segmented
+              label="Support mode"
+              value={prefs.supportMode}
+              onChange={(supportMode) => setPreferences({ supportMode })}
+              options={[
+                { value: 'listen', label: 'Just listen' },
+                { value: 'steady', label: 'Talk it out' },
+                { value: 'honest', label: 'Honest friend' },
+              ]}
+            />
+          </div>
+        </div>
+
+        <div className="py-3">
           <p className="text-[0.84rem] font-medium text-ink">Pace</p>
           <p className="mt-0.5 text-[0.72rem] text-soft">
-            How much space Kai leaves between thoughts.
+            How much space Ocita leaves between thoughts.
           </p>
           <div className="mt-2.5">
             <Segmented
@@ -172,7 +191,7 @@ export function SettingsDialog() {
       <div className="mt-5 rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 p-3.5">
         <p className="text-[0.78rem] font-medium text-ink">Your notes live here, on this device.</p>
         <p className="mt-0.5 text-[0.72rem] leading-relaxed text-soft">
-          Kai has no account and no server history. Clearing removes every chat in this browser.
+          Ocita has no account and no server history. Clearing removes every chat in this browser.
         </p>
         {confirming ? (
           <div className="mt-2.5 flex items-center gap-2">
@@ -207,7 +226,7 @@ export function SettingsDialog() {
       </div>
 
       <p className="mt-4 text-[0.68rem] leading-relaxed text-soft/75">
-        Kai is an AI companion, not a therapist or a crisis service. If you are in danger, call your
+        Ocita is an AI companion, not a therapist or a crisis service. If you are in danger, call your
         local emergency number. Find free helplines at{' '}
         <a
           href="https://findahelpline.com"

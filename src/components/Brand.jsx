@@ -46,7 +46,7 @@ export function Brand({ compact = false }) {
       </span>
       {!compact && (
         <span className="flex flex-col leading-none">
-          <span className="font-serif text-[1.45rem] tracking-tight text-ink">Kai</span>
+          <span className="font-serif text-[1.45rem] tracking-tight text-ink">Ocita</span>
           <span className="mt-0.5 text-[0.68rem] text-soft">a quiet room for your head</span>
         </span>
       )}

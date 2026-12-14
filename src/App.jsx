@@ -7,6 +7,7 @@ import { ChatView } from '@/components/ChatView.jsx'
 import { Composer } from '@/components/Composer.jsx'
 import { SafetyCard } from '@/components/SafetyCard.jsx'
 import { BreathingDialog } from '@/components/BreathingDialog.jsx'
+import { GamesDialog } from '@/components/GamesDialog.jsx'
 import { SettingsDialog } from '@/components/SettingsDialog.jsx'
 import { cn } from '@/lib/utils'
 
@@ -27,7 +28,7 @@ export function App() {
     root.style.colorScheme = prefs.theme === 'night' ? 'dark' : 'light'
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', prefs.theme === 'night' ? '#0b1210' : '#f3f5ef')
+      ?.setAttribute('content', prefs.theme === 'night' ? '#08101c' : '#f4f8fd')
   }, [prefs.theme])
 
   const crisisVisible = Boolean(
@@ -60,6 +61,7 @@ export function App() {
 
       <MobileSidebar />
       <BreathingDialog />
+      <GamesDialog />
       <SettingsDialog />
     </div>
   )

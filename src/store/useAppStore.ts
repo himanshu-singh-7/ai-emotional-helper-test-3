@@ -12,12 +12,14 @@ export type Mood =
 
 export type Pacing = 'slow' | 'normal' | 'fast'
 export type MessageLength = 'concise' | 'balanced' | 'detailed'
+export type SupportMode = 'listen' | 'steady' | 'honest'
 export type ThemeMode = 'night' | 'paper'
 export type TextSize = 'sm' | 'md' | 'lg'
 
 export interface Preferences {
   pacing: Pacing
   messageLength: MessageLength
+  supportMode: SupportMode
   theme: ThemeMode
   textSize: TextSize
   reduceMotion: boolean
@@ -43,13 +45,21 @@ export interface ChatSession {
   safetyAcknowledged: boolean
 }
 
+export interface GameStats {
+  chessWins: number
+  rpsWins: number
+  quizWins: number
+}
+
 export interface AppState {
   sessions: ChatSession[]
   activeId: string | null
   prefs: Preferences
+  gameStats: GameStats
   draft: string
   typingFor: string | null
   isBreathing: boolean
+  gamesOpen: boolean
   isFocusMode: boolean
   settingsOpen: boolean
   sidebarOpen: boolean
@@ -67,6 +77,8 @@ export interface AppState {
   setPreferences: (prefs: Partial<Preferences>) => void
   toggleFocusMode: () => void
   setBreathing: (open: boolean) => void
+  setGamesOpen: (open: boolean) => void
+  recordGameWin: (game: 'chess' | 'rps' | 'quiz') => void
   setSettingsOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
   acknowledgeSafety: () => void
@@ -79,10 +91,28 @@ export const DEFAULT_TITLE = 'New conversation'
 const defaultPreferences: Preferences = {
   pacing: 'normal',
   messageLength: 'balanced',
+  supportMode: 'steady',
   theme: 'night',
   textSize: 'md',
   reduceMotion: false,
   showMoodCheckin: true,
+}
+
+const STORAGE_KEY = 'ocita-chat-v2'
+const LEGACY_STORAGE_KEY = 'kai-chat-v2'
+
+if (typeof window !== 'undefined') {
+  try {
+    if (!window.localStorage.getItem(STORAGE_KEY)) {
+      const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+      if (legacy) {
+        window.localStorage.setItem(STORAGE_KEY, legacy)
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+      }
+    }
+  } catch {
+    /* ignore storage access errors */
+  }
 }
 
 function uid() {
@@ -115,9 +145,11 @@ export const useAppStore = create<AppState>()(
       sessions: [],
       activeId: null,
       prefs: defaultPreferences,
+      gameStats: { chessWins: 0, rpsWins: 0, quizWins: 0 },
       draft: '',
       typingFor: null,
       isBreathing: false,
+      gamesOpen: false,
       isFocusMode: false,
       settingsOpen: false,
       sidebarOpen: false,
@@ -212,6 +244,17 @@ export const useAppStore = create<AppState>()(
 
       setBreathing: (open) => set({ isBreathing: open }),
 
+      setGamesOpen: (open) => set({ gamesOpen: open }),
+
+      recordGameWin: (game) =>
+        set((state) => ({
+          gameStats: {
+            chessWins: state.gameStats.chessWins + (game === 'chess' ? 1 : 0),
+            rpsWins: state.gameStats.rpsWins + (game === 'rps' ? 1 : 0),
+            quizWins: state.gameStats.quizWins + (game === 'quiz' ? 1 : 0),
+          },
+        })),
+
       setSettingsOpen: (open) => set({ settingsOpen: open }),
 
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -238,15 +281,22 @@ export const useAppStore = create<AppState>()(
       },
     }),
     {
-      name: 'kai-chat-v2',
-      version: 1,
+      name: STORAGE_KEY,
+      version: 2,
       partialize: (state) => ({
         sessions: state.sessions.slice(0, 60),
         activeId: state.activeId,
         prefs: state.prefs,
+        gameStats: state.gameStats,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
+        state.prefs = { ...defaultPreferences, ...state.prefs }
+        state.gameStats = {
+          chessWins: state.gameStats?.chessWins ?? 0,
+          rpsWins: state.gameStats?.rpsWins ?? 0,
+          quizWins: state.gameStats?.quizWins ?? 0,
+        }
         if (!state.sessions?.length) {
           const fresh = makeSession()
           state.sessions = [fresh]
@@ -270,7 +320,7 @@ export function sessionToMarkdown(session: ChatSession): string {
     `Exported ${new Date().toLocaleString()}`,
     '',
     ...session.messages.map((m) => {
-      const who = m.role === 'user' ? 'You' : 'Kai'
+      const who = m.role === 'user' ? 'You' : 'Ocita'
       return `**${who}** · ${new Date(m.at).toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',

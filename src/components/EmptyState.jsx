@@ -26,10 +26,10 @@ const COPY = {
 }
 
 const STARTERS = [
-  'I can’t switch my brain off',
-  'Everything feels like too much',
-  'I don’t know where to start',
-  'Something good happened today',
+  'Exams are piling up and I’m frozen',
+  'Everyone else seems ahead of me',
+  'I can’t switch my brain off tonight',
+  'Something small went right today',
 ]
 
 export function EmptyState() {
@@ -40,7 +40,7 @@ export function EmptyState() {
   const pick = (text) => {
     setDraft(text)
     requestAnimationFrame(() => {
-      const el = document.getElementById('kai-composer')
+      const el = document.getElementById('ocita-composer')
       el?.focus()
       el?.setSelectionRange(text.length, text.length)
     })
@@ -55,7 +55,7 @@ export function EmptyState() {
       >
         <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-[hsl(var(--ink))]/10 bg-[hsl(var(--card))]/50 px-3 py-1 text-[0.7rem] text-soft">
           <span className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--accent))] breathe" />
-          Kai is here
+          Ocita is here
         </span>
 
         <h2 className="max-w-[24ch] text-balance font-serif text-[2.35rem] leading-[1.06] tracking-tight text-ink sm:text-5xl">

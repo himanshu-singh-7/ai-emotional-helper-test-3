@@ -27,6 +27,7 @@ async function requestReply(sessionId: string, crisis: boolean, severe: boolean)
       mood: session.mood,
       pacing: state.prefs.pacing,
       messageLength: state.prefs.messageLength,
+      supportMode: state.prefs.supportMode,
       crisis,
       severe,
     })
@@ -37,7 +38,7 @@ async function requestReply(sessionId: string, crisis: boolean, severe: boolean)
     })
   } catch (error) {
     useAppStore.getState().setError(
-      (error as Error)?.message || 'Kai could not answer right now.'
+      (error as Error)?.message || 'Ocita could not answer right now.'
     )
   } finally {
     useAppStore.getState().setTypingFor(null)

@@ -16,9 +16,9 @@ export const MOODS: MoodOption[] = [
     label: 'Calm',
     hint: 'settled',
     icon: 'leaf',
-    a: '148 34% 52%',
-    b: '182 30% 56%',
-    c: '90 30% 56%',
+    a: '212 78% 58%',
+    b: '196 76% 60%',
+    c: '226 60% 66%',
   },
   {
     value: 'anxious',
@@ -52,9 +52,9 @@ export const MOODS: MoodOption[] = [
     label: 'Hopeful',
     hint: 'lighter',
     icon: 'sun',
-    a: '44 60% 58%',
-    b: '82 36% 56%',
-    c: '20 44% 60%',
+    a: '202 82% 62%',
+    b: '44 72% 64%',
+    c: '218 70% 68%',
   },
   {
     value: 'overwhelmed',
@@ -70,9 +70,9 @@ export const MOODS: MoodOption[] = [
     label: 'Okay',
     hint: 'neutral',
     icon: 'dot',
-    a: '168 18% 52%',
-    b: '190 16% 56%',
-    c: '140 14% 54%',
+    a: '214 48% 58%',
+    b: '198 44% 62%',
+    c: '224 38% 64%',
   },
 ]
 
@@ -84,9 +84,9 @@ export function moodFieldVars(mood: Mood | null | undefined): Record<string, str
   const config = moodConfig(mood)
   if (!config) {
     return {
-      '--mood-a': '148 32% 60%',
-      '--mood-b': '190 26% 62%',
-      '--mood-c': '36 46% 64%',
+      '--mood-a': '212 82% 58%',
+      '--mood-b': '196 76% 62%',
+      '--mood-c': '226 62% 68%',
     }
   }
   return { '--mood-a': config.a, '--mood-b': config.b, '--mood-c': config.c }

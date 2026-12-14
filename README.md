@@ -1,6 +1,6 @@
-# Kai — a quiet room for your head
+# Ocita — a quiet room for your head
 
-Kai is a calm AI companion for students. It listens, holds space, and stays steady when a day gets
+Ocita is a calm AI companion for students. It listens, holds space, and stays steady when a day gets
 heavy. It is **not** a therapist or a crisis service. It is built to help someone get through the
 next ten minutes and toward a real person when that is needed.
 
@@ -13,7 +13,7 @@ Functions**, with Groq as the model provider.
   Every chat is stored on the device (localStorage) and can be cleared in settings.
 - **Night garden visual system** — deep spruce, warm ink and a slow aurora field that shifts with
   the selected mood. A paper (daylight) theme is included.
-- **Living conversation** — messages rise in, Kai's replies type in, the presence mark breathes,
+- **Living conversation** — messages rise in, Ocita's replies type in, the presence mark breathes,
   and the composer grows with the thought.
 - **Mood check-in** — optional, seven feelings, never mandatory. Mood changes the ambient light
   and is sent to the model as a tone hint only.
@@ -47,7 +47,7 @@ ai-emotional-helper/
 │   ├── chat.js                  # Groq proxy + companion system prompt + crisis backstop
 │   └── health.js
 ├── docs/
-│   └── emotional-companion.md   # How Kai should listen, and the suicide-safety protocol
+│   └── emotional-companion.md   # How Ocita should listen, and the suicide-safety protocol
 ├── src/
 │   ├── App.jsx                  # Shell: field, rail, header, chat, safety card, composer
 │   ├── index.css                # Tokens, ambient field, component classes, motion
@@ -61,7 +61,7 @@ ai-emotional-helper/
 │   │   ├── ChatHeader.jsx       # Title, mood, focus, theme, menu
 │   │   ├── ChatView.jsx         # Log, typing state, errors
 │   │   ├── EmptyState.jsx       # Time-aware greeting, mood, starters
-│   │   ├── MessageBubble.jsx    # Editorial Kai text, user capsules, typewriter
+│   │   ├── MessageBubble.jsx    # Editorial Ocita text, user capsules, typewriter
 │   │   ├── Composer.jsx         # Auto-growing input, send, breathing shortcut
 │   │   ├── MoodCheckIn.jsx
 │   │   ├── BreathingDialog.jsx
@@ -96,7 +96,7 @@ GROQ_API_KEY=gsk_your_key_here
 ```
 
 Get a free key at <https://console.groq.com>. The app calls `/api/chat` on the same origin. If the
-API is not running, Kai shows a calm connection message and a retry button. It does not pretend
+API is not running, Ocita shows a calm connection message and a retry button. It does not pretend
 to be offline.
 
 ## Deploy to Cloudflare Pages
@@ -114,7 +114,7 @@ Or connect the repo in the Cloudflare dashboard:
 
 ## Safety
 
-Kai is a supportive companion, not a clinician. The system prompt forbids diagnosis, medication
+Ocita is a supportive companion, not a clinician. The system prompt forbids diagnosis, medication
 advice, secrecy about immediate risk, methods, and dependency-building language. The client
 screens for crisis language and surfaces real helplines immediately. The full stance, language
 rules and suicide-safety protocol are in [`docs/emotional-companion.md`](docs/emotional-companion.md).

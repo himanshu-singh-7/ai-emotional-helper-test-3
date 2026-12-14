@@ -4,96 +4,96 @@
 
 @layer base {
   :root {
-    /* Paper — daylight */
-    --background: 78 22% 95%;
-    --foreground: 150 18% 12%;
+    /* Daylight — clean porcelain white & sky blue */
+    --background: 215 55% 97%;
+    --foreground: 218 48% 14%;
 
-    --card: 72 30% 98%;
-    --card-foreground: 150 18% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 218 48% 14%;
 
-    --popover: 72 30% 98%;
-    --popover-foreground: 150 18% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 218 48% 14%;
 
-    --primary: 148 26% 30%;
-    --primary-foreground: 72 30% 98%;
+    --primary: 217 78% 48%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 78 16% 91%;
-    --secondary-foreground: 150 18% 16%;
+    --secondary: 214 52% 93%;
+    --secondary-foreground: 218 44% 18%;
 
-    --muted: 78 14% 91%;
-    --muted-foreground: 150 7% 40%;
+    --muted: 214 42% 93%;
+    --muted-foreground: 216 24% 42%;
 
-    --accent: 148 26% 30%;
-    --accent-foreground: 72 30% 98%;
+    --accent: 214 82% 52%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 8 58% 44%;
-    --destructive-foreground: 72 30% 98%;
+    --destructive: 4 72% 48%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 80 13% 84%;
-    --input: 80 13% 82%;
-    --ring: 148 30% 36%;
+    --border: 214 34% 87%;
+    --input: 214 32% 85%;
+    --ring: 215 84% 52%;
 
-    --surface: 70 28% 98%;
-    --surface-2: 78 16% 92%;
-    --ink: 150 18% 12%;
-    --ink-soft: 150 7% 38%;
-    --line: 80 13% 84%;
-    --lamp: 30 54% 48%;
-    --dusk: 248 18% 50%;
-    --danger: 8 58% 44%;
+    --surface: 0 0% 100%;
+    --surface-2: 214 52% 94%;
+    --ink: 218 48% 14%;
+    --ink-soft: 216 24% 42%;
+    --line: 214 34% 87%;
+    --lamp: 32 76% 46%;
+    --dusk: 224 58% 58%;
+    --danger: 4 72% 48%;
 
     --radius: 0.875rem;
 
     /* Ambient field */
-    --mood-a: 148 32% 62%;
-    --mood-b: 190 28% 68%;
-    --mood-c: 36 48% 68%;
-    --field-opacity: 0.42;
+    --mood-a: 212 88% 68%;
+    --mood-b: 196 82% 72%;
+    --mood-c: 226 68% 76%;
+    --field-opacity: 0.48;
   }
 
   .dark {
-    /* Night garden — default */
-    --background: 162 24% 6%;
-    --foreground: 84 14% 92%;
+    /* Midnight calm — deep navy & soft sky blue (default) */
+    --background: 218 56% 7%;
+    --foreground: 214 100% 96%;
 
-    --card: 158 18% 10%;
-    --card-foreground: 84 14% 92%;
+    --card: 218 48% 11%;
+    --card-foreground: 214 100% 96%;
 
-    --popover: 158 20% 9%;
-    --popover-foreground: 84 14% 92%;
+    --popover: 218 50% 10%;
+    --popover-foreground: 214 100% 96%;
 
-    --primary: 143 28% 74%;
-    --primary-foreground: 160 30% 8%;
+    --primary: 208 92% 72%;
+    --primary-foreground: 218 56% 10%;
 
-    --secondary: 158 14% 15%;
-    --secondary-foreground: 84 14% 92%;
+    --secondary: 217 38% 16%;
+    --secondary-foreground: 214 100% 96%;
 
-    --muted: 158 12% 16%;
-    --muted-foreground: 140 8% 62%;
+    --muted: 217 34% 17%;
+    --muted-foreground: 213 30% 68%;
 
-    --accent: 143 28% 74%;
-    --accent-foreground: 160 30% 8%;
+    --accent: 207 94% 72%;
+    --accent-foreground: 218 58% 9%;
 
-    --destructive: 8 60% 62%;
-    --destructive-foreground: 160 30% 8%;
+    --destructive: 4 72% 62%;
+    --destructive-foreground: 218 58% 9%;
 
-    --border: 156 12% 19%;
-    --input: 156 12% 21%;
-    --ring: 143 32% 62%;
+    --border: 217 32% 20%;
+    --input: 217 32% 22%;
+    --ring: 207 90% 66%;
 
-    --surface: 158 18% 10%;
-    --surface-2: 158 14% 14%;
-    --ink: 84 14% 92%;
-    --ink-soft: 140 8% 62%;
-    --line: 156 12% 19%;
-    --lamp: 33 58% 68%;
-    --dusk: 248 26% 74%;
-    --danger: 8 62% 64%;
+    --surface: 218 48% 11%;
+    --surface-2: 217 40% 15%;
+    --ink: 214 100% 96%;
+    --ink-soft: 213 30% 68%;
+    --line: 217 32% 20%;
+    --lamp: 34 78% 66%;
+    --dusk: 226 68% 76%;
+    --danger: 4 74% 64%;
 
-    --mood-a: 148 34% 46%;
-    --mood-b: 188 38% 40%;
-    --mood-c: 32 46% 46%;
-    --field-opacity: 0.5;
+    --mood-a: 212 82% 48%;
+    --mood-b: 196 78% 44%;
+    --mood-c: 228 62% 54%;
+    --field-opacity: 0.52;
   }
 
   * {

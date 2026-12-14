@@ -147,14 +147,14 @@ export function MessageBubble({ message, isLast }) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className="group flex gap-3"
-      aria-label="Kai's message"
+      aria-label="Ocita's message"
     >
       <span className="mt-0.5 text-[hsl(var(--accent))]/80">
         <PresenceMark size={26} animated={false} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex items-center gap-2">
-          <span className="text-[0.72rem] font-medium text-soft">Kai</span>
+          <span className="text-[0.72rem] font-medium text-soft">Ocita</span>
           <span className="font-mono text-[0.62rem] text-soft/60">{clockTime(message.at)}</span>
         </div>
         <div

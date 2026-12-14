@@ -2,6 +2,7 @@ import React from 'react'
 import {
   Menu,
   Wind,
+  Gamepad2,
   Maximize2,
   Minimize2,
   Moon,
@@ -24,6 +25,7 @@ export function ChatHeader() {
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen)
   const setBreathing = useAppStore((s) => s.setBreathing)
+  const setGamesOpen = useAppStore((s) => s.setGamesOpen)
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen)
   const toggleFocusMode = useAppStore((s) => s.toggleFocusMode)
   const setPreferences = useAppStore((s) => s.setPreferences)
@@ -99,10 +101,20 @@ export function ChatHeader() {
           type="button"
           className="icon-btn"
           onClick={() => setBreathing(true)}
-          aria-label="Open breathing space"
-          title="Breathe"
+          aria-label="Open peace space"
+          title="Peace space"
         >
           <Wind className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => setGamesOpen(true)}
+          aria-label="Play together"
+          title="Play together"
+        >
+          <Gamepad2 className="h-4 w-4" />
         </button>
 
         <button
@@ -179,7 +191,17 @@ export function ChatHeader() {
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-soft hover:bg-[hsl(var(--ink))]/5 hover:text-ink"
                 >
-                  <Wind className="h-3.5 w-3.5" /> Breathe with me
+                  <Wind className="h-3.5 w-3.5" /> Peace space
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGamesOpen(true)
+                    setMoreOpen(false)
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-soft hover:bg-[hsl(var(--ink))]/5 hover:text-ink"
+                >
+                  <Gamepad2 className="h-3.5 w-3.5" /> Play together
                 </button>
                 <div className="my-1 h-px bg-[hsl(var(--ink))]/[0.08]" />
                 <a
