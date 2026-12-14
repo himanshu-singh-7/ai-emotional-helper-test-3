@@ -1,6 +1,6 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { Copy, Check } from 'lucide-react'
+import { Copy, Check, Gamepad2, Wind } from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { clockTime } from '@/lib/time.ts'
@@ -86,9 +86,22 @@ function useTypewriter(text, enabled) {
   return enabled ? text.slice(0, count) : text
 }
 
-export function MessageBubble({ message, isLast }) {
+const GAME_NAMES = {
+  chess: 'Chess',
+  rps: 'Rock · Paper · Scissors',
+  quiz: 'Quiz Duel',
+}
+
+export function MessageBubble({
+  message,
+  isLast,
+  onSelectOption,
+  onStartGame,
+  onStartBreathing,
+}) {
   const textSize = useAppStore((s) => s.prefs.textSize)
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
+  const typingFor = useAppStore((s) => s.typingFor)
   const [copied, setCopied] = React.useState(false)
   const isUser = message.role === 'user'
 
@@ -166,6 +179,57 @@ export function MessageBubble({ message, isLast }) {
             <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[0.12em] animate-pulse bg-[hsl(var(--accent))]" />
           )}
         </div>
+        {isLast && !showTyping && !typingFor && (
+          <div className="mt-3 space-y-2">
+            {Array.isArray(message.options) && message.options.length > 0 && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggested choices">
+                {message.options.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      if (/breathing|grounding/i.test(opt) && onStartBreathing) {
+                        onStartBreathing()
+                      } else if (/chess|game|distract/i.test(opt) && message.inviteGame && onStartGame) {
+                        onStartGame(message.inviteGame)
+                      } else {
+                        onSelectOption?.(opt)
+                      }
+                    }}
+                    className="pill border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/[0.08] text-ink hover:border-[hsl(var(--accent))]/60 hover:bg-[hsl(var(--accent))]/[0.16]"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(message.inviteGame || message.inviteBreathing) && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {message.inviteGame && GAME_NAMES[message.inviteGame] && (
+                  <button
+                    type="button"
+                    onClick={() => onStartGame?.(message.inviteGame)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(var(--accent))] px-3.5 py-1.5 text-[0.76rem] font-medium text-[hsl(var(--accent-foreground))] shadow-soft transition-transform active:scale-95"
+                  >
+                    <Gamepad2 className="h-3.5 w-3.5" />
+                    Yes, play {GAME_NAMES[message.inviteGame]}
+                  </button>
+                )}
+                {message.inviteBreathing && (
+                  <button
+                    type="button"
+                    onClick={() => onStartBreathing?.()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[hsl(var(--accent))]/35 bg-[hsl(var(--accent))]/[0.1] px-3.5 py-1.5 text-[0.76rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--accent))]/[0.18]"
+                  >
+                    <Wind className="h-3.5 w-3.5 text-[hsl(var(--accent))]" />
+                    Take a 1-min breathing pause
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <div
           className={cn(
             'mt-2 flex items-center gap-2 transition-opacity',

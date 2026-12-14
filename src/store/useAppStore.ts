@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { fetchSyncedSessions, syncSessionAction } from '@/services/api.ts'
 
 export type Mood =
   | 'calm'
@@ -12,18 +13,16 @@ export type Mood =
 
 export type Pacing = 'slow' | 'normal' | 'fast'
 export type MessageLength = 'concise' | 'balanced' | 'detailed'
-export type SupportMode = 'listen' | 'steady' | 'honest'
 export type ThemeMode = 'night' | 'paper'
 export type TextSize = 'sm' | 'md' | 'lg'
+export type GameId = 'chess' | 'rps' | 'quiz'
 
 export interface Preferences {
   pacing: Pacing
   messageLength: MessageLength
-  supportMode: SupportMode
   theme: ThemeMode
   textSize: TextSize
   reduceMotion: boolean
-  showMoodCheckin: boolean
 }
 
 export interface Message {
@@ -33,6 +32,9 @@ export interface Message {
   at: number
   mood?: Mood | null
   crisis?: boolean
+  options?: string[]
+  inviteGame?: GameId
+  inviteBreathing?: boolean
 }
 
 export interface ChatSession {
@@ -52,6 +54,7 @@ export interface GameStats {
 }
 
 export interface AppState {
+  deviceId: string
   sessions: ChatSession[]
   activeId: string | null
   prefs: Preferences
@@ -60,6 +63,7 @@ export interface AppState {
   typingFor: string | null
   isBreathing: boolean
   gamesOpen: boolean
+  activeGame: GameId
   isFocusMode: boolean
   settingsOpen: boolean
   sidebarOpen: boolean
@@ -72,18 +76,21 @@ export interface AppState {
   addMessage: (sessionId: string, message: Omit<Message, 'id' | 'at'> & { at?: number }) => string
   updateMessage: (sessionId: string, messageId: string, patch: Partial<Message>) => void
   setMood: (mood: Mood | null) => void
+  setMoodFor: (sessionId: string, mood: Mood | null) => void
   setDraft: (draft: string) => void
   setTypingFor: (id: string | null) => void
   setPreferences: (prefs: Partial<Preferences>) => void
   toggleFocusMode: () => void
   setBreathing: (open: boolean) => void
-  setGamesOpen: (open: boolean) => void
-  recordGameWin: (game: 'chess' | 'rps' | 'quiz') => void
+  setGamesOpen: (open: boolean, game?: GameId) => void
+  setActiveGame: (game: GameId) => void
+  recordGameWin: (game: GameId) => void
   setSettingsOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
   acknowledgeSafety: () => void
   setError: (message: string | null) => void
   clearHistory: () => void
+  hydrateFromServer: () => Promise<void>
 }
 
 export const DEFAULT_TITLE = 'New conversation'
@@ -91,11 +98,9 @@ export const DEFAULT_TITLE = 'New conversation'
 const defaultPreferences: Preferences = {
   pacing: 'normal',
   messageLength: 'balanced',
-  supportMode: 'steady',
   theme: 'night',
   textSize: 'md',
   reduceMotion: false,
-  showMoodCheckin: true,
 }
 
 const STORAGE_KEY = 'ocita-chat-v2'
@@ -142,6 +147,7 @@ function titleFrom(text: string) {
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
+      deviceId: uid(),
       sessions: [],
       activeId: null,
       prefs: defaultPreferences,
@@ -150,6 +156,7 @@ export const useAppStore = create<AppState>()(
       typingFor: null,
       isBreathing: false,
       gamesOpen: false,
+      activeGame: 'chess',
       isFocusMode: false,
       settingsOpen: false,
       sidebarOpen: false,
@@ -178,20 +185,24 @@ export const useAppStore = create<AppState>()(
       selectSession: (id) =>
         set({ activeId: id, isFocusMode: false, sidebarOpen: false, lastError: null }),
 
-      deleteSession: (id) =>
+      deleteSession: (id) => {
+        const { deviceId } = get()
         set((state) => {
           const sessions = state.sessions.filter((s) => s.id !== id)
-          const activeId =
-            state.activeId === id ? sessions[0]?.id ?? null : state.activeId
+          const activeId = state.activeId === id ? sessions[0]?.id ?? null : state.activeId
           return { sessions, activeId }
-        }),
+        })
+        syncSessionAction({ deviceId, action: 'delete', sessionId: id })
+      },
 
-      renameSession: (id, title) =>
+      renameSession: (id, title) => {
+        const clean = title.trim().slice(0, 80) || DEFAULT_TITLE
+        const { deviceId } = get()
         set((state) => ({
-          sessions: state.sessions.map((s) =>
-            s.id === id ? { ...s, title: title.trim().slice(0, 80) || DEFAULT_TITLE } : s
-          ),
-        })),
+          sessions: state.sessions.map((s) => (s.id === id ? { ...s, title: clean } : s)),
+        }))
+        syncSessionAction({ deviceId, action: 'rename', sessionId: id, title: clean })
+      },
 
       addMessage: (sessionId, message) => {
         const id = uid()
@@ -233,6 +244,13 @@ export const useAppStore = create<AppState>()(
           }
         }),
 
+      setMoodFor: (sessionId, mood) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === sessionId ? { ...s, mood, updatedAt: Date.now() } : s
+          ),
+        })),
+
       setDraft: (draft) => set({ draft }),
 
       setTypingFor: (id) => set({ typingFor: id }),
@@ -244,16 +262,25 @@ export const useAppStore = create<AppState>()(
 
       setBreathing: (open) => set({ isBreathing: open }),
 
-      setGamesOpen: (open) => set({ gamesOpen: open }),
+      setGamesOpen: (open, game) =>
+        set((state) => ({
+          gamesOpen: open,
+          activeGame: game ?? state.activeGame,
+        })),
 
-      recordGameWin: (game) =>
+      setActiveGame: (game) => set({ activeGame: game }),
+
+      recordGameWin: (game) => {
+        const { deviceId } = get()
         set((state) => ({
           gameStats: {
             chessWins: state.gameStats.chessWins + (game === 'chess' ? 1 : 0),
             rpsWins: state.gameStats.rpsWins + (game === 'rps' ? 1 : 0),
             quizWins: state.gameStats.quizWins + (game === 'quiz' ? 1 : 0),
           },
-        })),
+        }))
+        syncSessionAction({ deviceId, action: 'game_win', game })
+      },
 
       setSettingsOpen: (open) => set({ settingsOpen: open }),
 
@@ -269,6 +296,7 @@ export const useAppStore = create<AppState>()(
       setError: (message) => set({ lastError: message }),
 
       clearHistory: () => {
+        const { deviceId } = get()
         const fresh = makeSession()
         set({
           sessions: [fresh],
@@ -278,12 +306,43 @@ export const useAppStore = create<AppState>()(
           isFocusMode: false,
           lastError: null,
         })
+        syncSessionAction({ deviceId, action: 'clear' })
+      },
+
+      hydrateFromServer: async () => {
+        const { deviceId } = get()
+        if (!deviceId) return
+        const remote = await fetchSyncedSessions(deviceId)
+        if (!remote) return
+
+        set((state) => {
+          const localById = new Map(state.sessions.map((s) => [s.id, s]))
+          const merged = [...state.sessions]
+          for (const rs of remote.sessions || []) {
+            if (!localById.has(rs.id) && rs.messages?.length) {
+              merged.push(rs)
+            }
+          }
+          merged.sort((a, b) => b.updatedAt - a.updatedAt)
+
+          return {
+            sessions: merged.slice(0, 60),
+            gameStats: remote.gameStats
+              ? {
+                  chessWins: Math.max(state.gameStats.chessWins, remote.gameStats.chessWins || 0),
+                  rpsWins: Math.max(state.gameStats.rpsWins, remote.gameStats.rpsWins || 0),
+                  quizWins: Math.max(state.gameStats.quizWins, remote.gameStats.quizWins || 0),
+                }
+              : state.gameStats,
+          }
+        })
       },
     }),
     {
       name: STORAGE_KEY,
-      version: 2,
+      version: 3,
       partialize: (state) => ({
+        deviceId: state.deviceId,
         sessions: state.sessions.slice(0, 60),
         activeId: state.activeId,
         prefs: state.prefs,
@@ -291,6 +350,7 @@ export const useAppStore = create<AppState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
+        if (!state.deviceId) state.deviceId = uid()
         state.prefs = { ...defaultPreferences, ...state.prefs }
         state.gameStats = {
           chessWins: state.gameStats?.chessWins ?? 0,

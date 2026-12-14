@@ -1,9 +1,11 @@
 import {
   DEFAULT_NVIDIA_MODEL,
   NVIDIA_BASE_URL,
-  applyCrisisBackstop,
+  cleanModelReply,
   prepareChatPayload,
 } from '../../shared/companion.js'
+import { predictStudentState } from '../../shared/clef.js'
+import { syncChatTurn } from '../../shared/db.js'
 
 export async function onRequestPost(context) {
   try {
@@ -13,10 +15,16 @@ export async function onRequestPost(context) {
     }
 
     const body = await context.request.json()
-    const prepared = prepareChatPayload(body)
-    if (prepared.error) {
-      return json({ error: prepared.error }, 400)
-    }
+    const rawMessages = Array.isArray(body?.messages) ? body.messages : []
+    if (!rawMessages.length) return json({ error: 'Invalid messages' }, 400)
+
+    const prediction = await predictStudentState({
+      messages: rawMessages,
+      env: context.env,
+    })
+
+    const prepared = prepareChatPayload(body, prediction)
+    if (prepared.error) return json({ error: prepared.error }, 400)
 
     const model = context.env.NVIDIA_MODEL || DEFAULT_NVIDIA_MODEL
 
@@ -44,10 +52,48 @@ export async function onRequestPost(context) {
     }
 
     const data = await res.json()
-    const reply = applyCrisisBackstop(data.choices?.[0]?.message?.content, prepared.severe)
+    const reply = cleanModelReply(data.choices?.[0]?.message?.content, prepared.severe)
     if (!reply) return json({ error: 'Empty reply' }, 502)
 
-    return json({ reply, provider: 'nvidia', model, usage: data.usage ?? null }, 200)
+    const lastUserMsg = [...prepared.messages].reverse().find((m) => m.role === 'user')
+    await syncChatTurn(context.env, {
+      deviceId: body.deviceId,
+      sessionId: body.sessionId,
+      title: body.sessionTitle,
+      userMessage: lastUserMsg
+        ? {
+            id: body.lastUserMessageId,
+            content: lastUserMsg.content,
+            at: Date.now(),
+            crisis: body.crisis === true,
+          }
+        : null,
+      assistantMessage: {
+        content: reply,
+        at: Date.now() + 1,
+        options: body.crisis ? [] : prediction.options,
+        inviteGame: body.crisis ? 'none' : prediction.inviteGame,
+        inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+      },
+      prediction,
+    })
+
+    return json(
+      {
+        reply,
+        mood: prediction.mood,
+        angerScore: prediction.angerScore,
+        approach: prediction.approach,
+        options: body.crisis ? [] : prediction.options,
+        inviteGame: body.crisis ? 'none' : prediction.inviteGame,
+        inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+        predictor: prediction.source,
+        provider: 'nvidia',
+        model,
+        usage: data.usage ?? null,
+      },
+      200
+    )
   } catch (err) {
     console.error('Chat error:', err.message)
     return json({ error: 'AI response unavailable' }, 500)

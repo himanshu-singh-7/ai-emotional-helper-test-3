@@ -1,9 +1,11 @@
 import { useCallback } from 'react'
-import { useAppStore } from '@/store/useAppStore.ts'
+import { useAppStore, type Mood } from '@/store/useAppStore.ts'
 import { sendChatMessage } from '@/services/api.ts'
 import { detectCrisis } from '@/lib/safety.ts'
 
 const MAX_HISTORY = 24
+const VALID_MOODS = new Set<Mood>(['calm', 'anxious', 'low', 'angry', 'hopeful', 'overwhelmed', 'okay'])
+const YES_RE = /^(yes|yeah|yep|sure|ok|okay|let'?s play|let'?s do it|play|start)$/i
 
 function historyFor(sessionId: string) {
   const state = useAppStore.getState()
@@ -13,7 +15,12 @@ function historyFor(sessionId: string) {
     .map((m) => ({ role: m.role, content: m.content }))
 }
 
-async function requestReply(sessionId: string, crisis: boolean, severe: boolean) {
+async function requestReply(
+  sessionId: string,
+  lastUserMessageId: string | undefined,
+  crisis: boolean,
+  severe: boolean
+) {
   const state = useAppStore.getState()
   const session = state.sessions.find((s) => s.id === sessionId)
   if (!session) return
@@ -22,19 +29,32 @@ async function requestReply(sessionId: string, crisis: boolean, severe: boolean)
   state.setError(null)
 
   try {
-    const reply = await sendChatMessage({
+    const res = await sendChatMessage({
       messages: historyFor(sessionId),
+      deviceId: state.deviceId,
+      sessionId,
+      sessionTitle: session.title,
+      lastUserMessageId,
       mood: session.mood,
       pacing: state.prefs.pacing,
       messageLength: state.prefs.messageLength,
-      supportMode: state.prefs.supportMode,
       crisis,
       severe,
     })
+
+    const nextMood =
+      res.mood && VALID_MOODS.has(res.mood as Mood) ? (res.mood as Mood) : session.mood
+    if (nextMood && nextMood !== session.mood) {
+      useAppStore.getState().setMoodFor(sessionId, nextMood)
+    }
+
     useAppStore.getState().addMessage(sessionId, {
       role: 'assistant',
-      content: reply,
-      mood: session.mood,
+      content: res.reply,
+      mood: nextMood,
+      options: res.options?.length ? res.options : undefined,
+      inviteGame: res.inviteGame && res.inviteGame !== 'none' ? res.inviteGame : undefined,
+      inviteBreathing: Boolean(res.inviteBreathing),
     })
   } catch (error) {
     useAppStore.getState().setError(
@@ -58,15 +78,37 @@ export function useChat() {
       sessionId = store.createSession()
     }
 
+    const currentSession = useAppStore.getState().sessions.find((s) => s.id === sessionId)
+    const lastAssistant = [...(currentSession?.messages ?? [])]
+      .reverse()
+      .find((m) => m.role === 'assistant')
+
     const { detected, severe } = detectCrisis(text)
-    useAppStore.getState().addMessage(sessionId, {
+    const userMsgId = useAppStore.getState().addMessage(sessionId, {
       role: 'user',
       content: text,
       crisis: detected,
     })
     useAppStore.getState().setDraft('')
 
-    await requestReply(sessionId, detected, severe)
+    // If Ocita invited a game in the previous message and the student says yes, launch it right away!
+    if (!detected && lastAssistant?.inviteGame && YES_RE.test(text)) {
+      const gameLabel =
+        lastAssistant.inviteGame === 'chess'
+          ? 'Chess'
+          : lastAssistant.inviteGame === 'rps'
+            ? 'Rock · Paper · Scissors'
+            : 'Quiz Duel'
+      useAppStore.getState().addMessage(sessionId, {
+        role: 'assistant',
+        content: `Opening ${gameLabel} for us now. Take your time—no pressure.`,
+        mood: currentSession?.mood ?? null,
+      })
+      useAppStore.getState().setGamesOpen(true, lastAssistant.inviteGame)
+      return
+    }
+
+    await requestReply(sessionId, userMsgId, detected, severe)
   }, [])
 
   const retry = useCallback(async () => {
@@ -80,7 +122,7 @@ export function useChat() {
       ? detectCrisis(lastUser.content)
       : { detected: false, severe: false }
 
-    await requestReply(session.id, detected, severe)
+    await requestReply(session.id, lastUser?.id, detected, severe)
   }, [])
 
   return { send, retry }

@@ -115,25 +115,6 @@ export function SettingsDialog() {
         </Row>
 
         <div className="py-3">
-          <p className="text-[0.84rem] font-medium text-ink">How Ocita meets you</p>
-          <p className="mt-0.5 text-[0.72rem] text-soft">
-            Honest friend shares gentle reality-checks without attacking your ego.
-          </p>
-          <div className="mt-2.5">
-            <Segmented
-              label="Support mode"
-              value={prefs.supportMode}
-              onChange={(supportMode) => setPreferences({ supportMode })}
-              options={[
-                { value: 'listen', label: 'Just listen' },
-                { value: 'steady', label: 'Talk it out' },
-                { value: 'honest', label: 'Honest friend' },
-              ]}
-            />
-          </div>
-        </div>
-
-        <div className="py-3">
           <p className="text-[0.84rem] font-medium text-ink">Pace</p>
           <p className="mt-0.5 text-[0.72rem] text-soft">
             How much space Ocita leaves between thoughts.
@@ -171,27 +152,20 @@ export function SettingsDialog() {
           </div>
         </div>
 
-        <Row title="Reduce motion" hint="Stops the drifting light and the breathing circle animation.">
+        <Row title="Reduce motion" hint="Stops the drifting light and breathing circle animations.">
           <Toggle
             label="Reduce motion"
             checked={prefs.reduceMotion}
             onChange={(reduceMotion) => setPreferences({ reduceMotion })}
           />
         </Row>
-
-        <Row title="Ask how I feel" hint="Shows the mood check-in on a new chat.">
-          <Toggle
-            label="Show mood check-in"
-            checked={prefs.showMoodCheckin}
-            onChange={(showMoodCheckin) => setPreferences({ showMoodCheckin })}
-          />
-        </Row>
       </div>
 
       <div className="mt-5 rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 p-3.5">
-        <p className="text-[0.78rem] font-medium text-ink">Your notes live here, on this device.</p>
+        <p className="text-[0.78rem] font-medium text-ink">Your notes and privacy</p>
         <p className="mt-0.5 text-[0.72rem] leading-relaxed text-soft">
-          Ocita has no account and no server history. Clearing removes every chat in this browser.
+          Chats are stored locally and optionally synced with your anonymous device ID. Clearing
+          removes all saved history.
         </p>
         {confirming ? (
           <div className="mt-2.5 flex items-center gap-2">

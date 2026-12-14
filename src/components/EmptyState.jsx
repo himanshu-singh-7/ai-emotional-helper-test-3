@@ -2,7 +2,6 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import { ArrowUpRight, Lock } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
-import { MoodCheckIn } from '@/components/MoodCheckIn.jsx'
 import { dayPart } from '@/lib/time.ts'
 import { PresenceMark } from '@/components/Brand.jsx'
 
@@ -34,7 +33,6 @@ const STARTERS = [
 
 export function EmptyState() {
   const setDraft = useAppStore((s) => s.setDraft)
-  const showMoodCheckin = useAppStore((s) => s.prefs.showMoodCheckin)
   const [copy] = React.useState(() => COPY[dayPart()])
 
   const pick = (text) => {
@@ -62,28 +60,17 @@ export function EmptyState() {
           {copy.lead}{' '}
           <span className="italic text-[hsl(var(--accent))]">{copy.line}</span>
         </h2>
-        <p className="mt-4 max-w-[42ch] text-[0.92rem] leading-relaxed text-soft">
-          No advice unless you ask for it. We can talk it out, or just sit with it for a
-          minute.
+        <p className="mt-4 max-w-[44ch] text-[0.92rem] leading-relaxed text-soft">
+          Talk how you actually feel—stressed, angry, stuck, or quiet. Ocita picks up your pace and
+          only asks what helps.
         </p>
       </motion.div>
-
-      {showMoodCheckin && (
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-8 rounded-2xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))]/45 p-4 backdrop-blur-sm sm:p-5"
-        >
-          <MoodCheckIn />
-        </motion.div>
-      )}
 
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.6, delay: 0.25 }}
-        className="mt-7"
+        transition={{ duration: 0.6, delay: 0.18 }}
+        className="mt-8"
       >
         <p className="mb-2.5 text-[0.7rem] text-soft/80">Or start with one of these</p>
         <div className="flex flex-wrap gap-2">
@@ -104,14 +91,14 @@ export function EmptyState() {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.4 }}
+        transition={{ delay: 0.32 }}
         className="mt-9 flex items-center gap-2 text-[0.7rem] text-soft/70"
       >
         <Lock className="h-3 w-3" />
-        Private to this browser. Clear it any time in settings.
+        Private space. Clear your chats any time in settings.
         <span className="ml-auto hidden items-center gap-1.5 sm:flex">
           <PresenceMark size={16} className="text-[hsl(var(--accent))]/60" />
-          Not a therapist. A companion.
+          Not a therapist. A friend-like companion.
         </span>
       </motion.div>
     </div>

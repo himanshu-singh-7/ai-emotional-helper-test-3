@@ -17,10 +17,15 @@ export function App() {
   const prefs = useAppStore((s) => s.prefs)
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const createSession = useAppStore((s) => s.createSession)
+  const hydrateFromServer = useAppStore((s) => s.hydrateFromServer)
 
   React.useEffect(() => {
     if (!activeId) createSession()
   }, [activeId, createSession])
+
+  React.useEffect(() => {
+    hydrateFromServer()
+  }, [hydrateFromServer])
 
   React.useEffect(() => {
     const root = document.documentElement

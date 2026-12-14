@@ -1,4 +1,4 @@
-export const DEFAULT_NVIDIA_MODEL = 'meta/llama-3.1-70b-instruct'
+export const DEFAULT_NVIDIA_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b'
 export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
 
 const MOODS = new Set(['calm', 'anxious', 'low', 'angry', 'hopeful', 'overwhelmed', 'okay'])
@@ -99,47 +99,82 @@ function pacingLine(pacing) {
 
 function supportModeLine(supportMode) {
   if (supportMode === 'listen') {
-    return 'SUPPORT MODE: JUST LISTEN. Do not offer advice, fixes, or truth-checks right now. Reflect warmly, validate, and leave breathing room.'
+    return 'AUTO-PREDICTED STANCE: JUST LISTEN. Do not offer advice, fixes, or truth-checks right now. Reflect warmly, validate, and leave breathing room.'
   }
   if (supportMode === 'honest') {
-    return 'SUPPORT MODE: HONEST FRIEND. The student asked for gentle honesty. First validate what they are feeling so they feel safe, then name one clear pattern or blind spot using Observation + Impact + Choice—never attack their ego or character.'
+    return 'AUTO-PREDICTED STANCE: HONEST FRIEND. First validate what they are feeling so they feel safe, then name one clear pattern or blind spot using Observation + Impact + Choice—never attack their ego or character.'
   }
-  return 'SUPPORT MODE: TALK IT OUT. Balance warmth and clarity. Ask permission before giving advice or challenging an assumption.'
+  return 'AUTO-PREDICTED STANCE: TALK IT OUT. Balance warmth and clarity. Ask permission before giving advice or challenging an assumption.'
 }
 
-function moodLine(mood) {
+function moodLine(mood, angerScore) {
   switch (mood) {
-    case 'anxious':
-      return 'The student reports feeling anxious. Be extra grounding. Short sentences. Offer one calming step.'
-    case 'low':
-      return 'The student reports feeling low. Use less energy and fewer demands. Validate before anything else.'
     case 'angry':
-      return 'The student reports anger. Validate first. Do not correct or take sides against a real person.'
+      return `AUTO-DETECTED EMOTION: ANGRY (intensity ${(angerScore ?? 0.75).toFixed(2)}). Validate the frustration first. Stay calm and steady. Do not correct, lecture, or take sides against a real person.`
+    case 'anxious':
+      return 'AUTO-DETECTED EMOTION: ANXIOUS. Be extra grounding. Short sentences. Offer one calming step.'
+    case 'low':
+      return 'AUTO-DETECTED EMOTION: LOW. Use less energy and fewer demands. Validate before anything else.'
     case 'overwhelmed':
-      return 'The student reports feeling overwhelmed. Reduce to one thing at a time. No lists.'
+      return 'AUTO-DETECTED EMOTION: OVERWHELMED. Reduce to one thing at a time. No lists.'
     case 'hopeful':
-      return 'The student reports hope. Meet it without inflating it. Stay steady.'
+      return 'AUTO-DETECTED EMOTION: HOPEFUL. Meet it without inflating it. Stay steady.'
     case 'calm':
-      return 'The student reports calm. Stay warm and curious. Do not manufacture problems.'
+      return 'AUTO-DETECTED EMOTION: CALM. Stay warm and curious. Do not manufacture problems.'
     case 'okay':
-      return 'The student reports feeling okay. Keep the tone light and open.'
+      return 'AUTO-DETECTED EMOTION: NEUTRAL / OKAY. Keep the tone light, warm, and natural.'
     default:
-      return 'The student has not named a mood. Do not assume one.'
+      return 'Do not assume a mood; respond naturally to what they wrote.'
   }
 }
 
-export function buildSystemPrompt({ mood, pacing, messageLength, supportMode, crisis, severe }) {
+export function buildSystemPrompt({
+  mood,
+  angerScore,
+  pacing,
+  messageLength,
+  supportMode,
+  inviteGame,
+  inviteBreathing,
+  options,
+  crisis,
+  severe,
+}) {
   const parts = [
     BASE_PROMPT,
     lengthLine(messageLength),
     pacingLine(pacing),
     supportModeLine(supportMode),
-    moodLine(mood),
+    moodLine(mood, angerScore),
   ]
+
+  if (inviteGame && inviteGame !== 'none' && !crisis) {
+    const label =
+      inviteGame === 'chess'
+        ? 'a quick pressure-free game of chess'
+        : inviteGame === 'rps'
+          ? 'a fast round of rock-paper-scissors'
+          : 'a light quiz duel'
+    parts.push(
+      `PLAYFUL BREAK INVITATION: When it feels natural at the end of your reply, warmly ask if they want to take a short mental breather with ${label} together (the UI will display a Yes / Play card below your message).`
+    )
+  }
+
+  if (inviteBreathing && !crisis) {
+    parts.push(
+      `GROUNDING INVITATION: The student seems tense or overloaded. You may gently offer a 1-minute breathing or 5-4-3-2-1 grounding pause (the UI will show a calm button below your reply).`
+    )
+  }
+
+  if (Array.isArray(options) && options.length > 0 && !crisis) {
+    parts.push(
+      `CHECK-IN OPTIONS: End your reply with one gentle, open question that fits these clickable student choices: ${options.join(' / ')}.`
+    )
+  }
 
   if (crisis) {
     parts.push(`CRISIS FLAG IS ON.
-The student's message suggests risk of suicide or self-harm. Safety outranks length, mode, and style.
+The student's message suggests risk of suicide or self-harm. Safety outranks length, games, and style.
 Start by acknowledging what they said in one short sentence. Then ask the direct safety question
 if it has not been asked. Then ask about plan, means, time and people. Offer 988, 116 123,
 findahelpline.com, and local emergency services. Ask them to act now while you stay. Do not lecture.
@@ -155,10 +190,7 @@ Ask them to move away from the means and to contact a person or emergency servic
   return parts.join('\n\n')
 }
 
-/**
- * Normalizes and trims incoming chat payload (token-economy guard: bounded turns & chars).
- */
-export function prepareChatPayload(body) {
+export function prepareChatPayload(body, prediction) {
   const rawMessages = Array.isArray(body?.messages) ? body.messages : null
   if (!rawMessages || rawMessages.length === 0) {
     return { error: 'Invalid messages' }
@@ -179,18 +211,22 @@ export function prepareChatPayload(body) {
     return { error: 'Invalid messages' }
   }
 
-  const mood = safe(body.mood, MOODS, null)
+  const mood = safe(prediction?.mood ?? body.mood, MOODS, 'okay')
   const pacing = safe(body.pacing, PACING, 'normal')
   const messageLength = safe(body.messageLength, LENGTH, 'balanced')
-  const supportMode = safe(body.supportMode, SUPPORT_MODES, 'steady')
+  const supportMode = safe(prediction?.approach ?? body.supportMode, SUPPORT_MODES, 'steady')
   const crisis = body.crisis === true
   const severe = crisis && body.severe === true
 
   const systemPrompt = buildSystemPrompt({
     mood,
+    angerScore: prediction?.angerScore,
     pacing,
     messageLength,
     supportMode,
+    inviteGame: crisis ? 'none' : prediction?.inviteGame,
+    inviteBreathing: crisis ? false : prediction?.inviteBreathing,
+    options: crisis ? [] : prediction?.options,
     crisis,
     severe,
   })
@@ -198,10 +234,10 @@ export function prepareChatPayload(body) {
   const maxTokens = crisis
     ? 520
     : messageLength === 'concise'
-      ? 180
+      ? 220
       : messageLength === 'detailed'
         ? 720
-        : 380
+        : 420
 
   return {
     systemPrompt,
@@ -212,12 +248,16 @@ export function prepareChatPayload(body) {
   }
 }
 
-export function applyCrisisBackstop(reply, severe) {
-  let text = (reply || '').trim()
+export function cleanModelReply(reply, severe) {
+  let text = (reply || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
   if (!text) return ''
   if (severe && !/988|116 123|findahelpline|emergency/i.test(text)) {
     text +=
       '\n\nPlease reach a real person now: call or text 988 in the US or Canada, call 116 123 in the UK, or find a free line at findahelpline.com. If you might act tonight, call your local emergency number. I will stay here while you do.'
   }
   return text
+}
+
+export function applyCrisisBackstop(reply, severe) {
+  return cleanModelReply(reply, severe)
 }

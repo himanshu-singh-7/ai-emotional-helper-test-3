@@ -87,40 +87,14 @@ function ErrorBanner() {
   )
 }
 
-function QuickFollowUps({ onPick }) {
-  const suggestions = [
-    'Give me an honest take, gently',
-    'Help me pick one tiny step',
-    'Just sit with this a minute',
-  ]
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="flex flex-wrap gap-1.5 pl-9 pt-1"
-      aria-label="Quick replies"
-    >
-      {suggestions.map((text) => (
-        <button
-          key={text}
-          type="button"
-          onClick={() => onPick(text)}
-          className="pill hover:border-[hsl(var(--accent))]/40"
-        >
-          {text}
-        </button>
-      ))}
-    </motion.div>
-  )
-}
-
 export function ChatView() {
   const session = useAppStore((s) => s.sessions.find((x) => x.id === s.activeId))
   const typingFor = useAppStore((s) => s.typingFor)
   const activeId = useAppStore((s) => s.activeId)
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
+  const setGamesOpen = useAppStore((s) => s.setGamesOpen)
+  const setBreathing = useAppStore((s) => s.setBreathing)
   const { send } = useChat()
   const endRef = React.useRef(null)
   const hasMounted = React.useRef(false)
@@ -128,11 +102,6 @@ export function ChatView() {
   const messages = session?.messages ?? []
   const shown = isFocusMode ? messages.slice(-8) : messages
   const isTyping = typingFor && typingFor === activeId
-  const lastMessage = shown[shown.length - 1]
-  const showQuickReplies =
-    !isTyping &&
-    lastMessage?.role === 'assistant' &&
-    !session?.messages.some((m) => m.crisis)
 
   React.useEffect(() => {
     if (!hasMounted.current) {
@@ -169,10 +138,12 @@ export function ChatView() {
                   key={message.id}
                   message={message}
                   isLast={index === shown.length - 1}
+                  onSelectOption={send}
+                  onStartGame={(game) => setGamesOpen(true, game)}
+                  onStartBreathing={() => setBreathing(true)}
                 />
               ))}
             </AnimatePresence>
-            {showQuickReplies && <QuickFollowUps onPick={send} />}
           </div>
         )}
 

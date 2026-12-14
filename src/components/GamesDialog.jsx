@@ -15,16 +15,18 @@ const TABS = [
 export function GamesDialog() {
   const open = useAppStore((s) => s.gamesOpen)
   const setOpen = useAppStore((s) => s.setGamesOpen)
+  const tab = useAppStore((s) => s.activeGame)
+  const setTab = useAppStore((s) => s.setActiveGame)
+  const mood = useAppStore((s) => s.sessions.find((x) => x.id === s.activeId)?.mood)
   const gameStats = useAppStore((s) => s.gameStats)
   const recordGameWin = useAppStore((s) => s.recordGameWin)
-  const [tab, setTab] = React.useState('chess')
 
   return (
     <Modal
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => setOpen(next)}
       title="Play together"
-      description="Take a pressure-free break with Ocita. Sometimes a quick game makes talking easier."
+      description="A calm brain break with Ocita. Whenever you’re ready, jump back into chat."
       className="max-w-xl"
     >
       <div
@@ -51,7 +53,7 @@ export function GamesDialog() {
         ))}
       </div>
 
-      {tab === 'chess' && <ChessGame onWin={() => recordGameWin('chess')} />}
+      {tab === 'chess' && <ChessGame mood={mood} onWin={() => recordGameWin('chess')} />}
       {tab === 'rps' && <RpsGame onWin={() => recordGameWin('rps')} />}
       {tab === 'quiz' && <QuizGame onWin={() => recordGameWin('quiz')} />}
 

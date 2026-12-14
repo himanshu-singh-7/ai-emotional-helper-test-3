@@ -2,9 +2,11 @@ import OpenAI from 'openai'
 import {
   DEFAULT_NVIDIA_MODEL,
   NVIDIA_BASE_URL,
-  applyCrisisBackstop,
+  cleanModelReply,
   prepareChatPayload,
 } from '../shared/companion.js'
+import { predictStudentState } from '../shared/clef.js'
+import { syncChatTurn } from '../shared/db.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -20,7 +22,17 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
-    const prepared = prepareChatPayload(body)
+    const rawMessages = Array.isArray(body?.messages) ? body.messages : []
+    if (!rawMessages.length) {
+      return res.status(400).json({ error: 'Invalid messages' })
+    }
+
+    const prediction = await predictStudentState({
+      messages: rawMessages,
+      env: process.env,
+    })
+
+    const prepared = prepareChatPayload(body, prediction)
     if (prepared.error) {
       return res.status(400).json({ error: prepared.error })
     }
@@ -41,7 +53,7 @@ export default async function handler(req, res) {
       ],
     })
 
-    const reply = applyCrisisBackstop(
+    const reply = cleanModelReply(
       completion.choices?.[0]?.message?.content,
       prepared.severe
     )
@@ -50,8 +62,39 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'Empty reply' })
     }
 
+    const lastUserMsg = [...prepared.messages].reverse().find((m) => m.role === 'user')
+
+    await syncChatTurn(process.env, {
+      deviceId: body.deviceId,
+      sessionId: body.sessionId,
+      title: body.sessionTitle,
+      userMessage: lastUserMsg
+        ? {
+            id: body.lastUserMessageId,
+            content: lastUserMsg.content,
+            at: Date.now(),
+            crisis: body.crisis === true,
+          }
+        : null,
+      assistantMessage: {
+        content: reply,
+        at: Date.now() + 1,
+        options: body.crisis ? [] : prediction.options,
+        inviteGame: body.crisis ? 'none' : prediction.inviteGame,
+        inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+      },
+      prediction,
+    })
+
     return res.status(200).json({
       reply,
+      mood: prediction.mood,
+      angerScore: prediction.angerScore,
+      approach: prediction.approach,
+      options: body.crisis ? [] : prediction.options,
+      inviteGame: body.crisis ? 'none' : prediction.inviteGame,
+      inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+      predictor: prediction.source,
       provider: 'nvidia',
       model,
       usage: completion.usage ?? null,
