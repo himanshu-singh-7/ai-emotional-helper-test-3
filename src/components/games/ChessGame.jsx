@@ -1,6 +1,7 @@
 import React from 'react'
 import { Chess } from 'chess.js'
-import { RotateCcw, Undo2, Sparkles } from 'lucide-react'
+import { RotateCcw, Undo2 } from 'lucide-react'
+import { PresenceMark } from '@/components/Brand.jsx'
 import { requestChessMove } from '@/services/api.ts'
 import { cn } from '@/lib/utils'
 
@@ -209,11 +210,11 @@ export function ChessGame({ mood, onWin }) {
   return (
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 rounded-full border border-[hsl(var(--ink))]/10 bg-[hsl(var(--ink))]/[0.03] px-3 py-1 text-[0.72rem] font-medium text-ink">
+        <span className="inline-flex h-8 items-center gap-2 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2.5 text-[0.75rem] font-medium text-ink">
           <span
             className={cn(
               'h-2 w-2 rounded-full',
-              thinking ? 'animate-pulse bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--accent))]/70'
+              thinking ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--accent))]/65'
             )}
           />
           {statusText}
@@ -224,21 +225,23 @@ export function ChessGame({ mood, onWin }) {
             type="button"
             onClick={undo}
             disabled={history.length === 0}
-            className="inline-flex items-center gap-1 rounded-full border border-[hsl(var(--ink))]/10 px-3 py-1 text-[0.72rem] text-soft transition-colors hover:text-ink disabled:opacity-40"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] px-2.5 text-[0.75rem] text-soft transition-colors duration-150 hover:text-ink disabled:opacity-40"
           >
-            <Undo2 className="h-3 w-3" /> Undo
+            <Undo2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Undo</span>
           </button>
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[hsl(var(--ink))]/10 px-3 py-1 text-[0.72rem] text-soft transition-colors hover:text-ink"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] px-2.5 text-[0.75rem] text-soft transition-colors duration-150 hover:text-ink"
           >
-            <RotateCcw className="h-3 w-3" /> New board
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>New board</span>
           </button>
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[336px] overflow-hidden rounded-xl border border-[hsl(var(--ink))]/15 shadow-soft">
+      <div className="mx-auto w-full max-w-[336px] overflow-hidden rounded-lg border border-[hsl(var(--ink))]/[0.14] shadow-soft">
         <div className="grid grid-cols-8">
           {RANKS.map((rank, rIdx) =>
             FILES.map((file, cIdx) => {
@@ -291,9 +294,9 @@ export function ChessGame({ mood, onWin }) {
         </div>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))]/45 px-3.5 py-2.5">
-        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" />
-        <p className="text-[0.78rem] leading-relaxed text-soft">
+      <div className="flex items-start gap-2.5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-3.5 py-2.5">
+        <PresenceMark size={18} className="mt-0.5 text-[hsl(var(--accent))]" />
+        <p className="text-[0.8125rem] leading-relaxed text-soft">
           <span className="font-medium text-ink">Ocita ({engineBadge}):</span> {comment}
         </p>
       </div>

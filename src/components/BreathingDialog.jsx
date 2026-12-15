@@ -6,17 +6,17 @@ import { cn } from '@/lib/utils'
 
 const PHASES = [
   { key: 'inhale', label: 'Breathe in', secs: 4 },
-  { key: 'hold', label: 'Hold softly', secs: 7 },
+  { key: 'hold', label: 'Hold', secs: 7 },
   { key: 'exhale', label: 'Breathe out', secs: 8 },
 ]
 const CYCLE = 19
 
 const GROUNDING_STEPS = [
   { count: 5, sense: 'See', prompt: 'Name 5 quiet details around your desk or room right now.' },
-  { count: 4, sense: 'Touch', prompt: 'Notice 4 things you can physically feel—chair, fabric, cool air, floor.' },
+  { count: 4, sense: 'Touch', prompt: 'Notice 4 things you can physically feel — chair, fabric, cool air, floor.' },
   { count: 3, sense: 'Hear', prompt: 'Listen for 3 distant or soft sounds without judging them.' },
-  { count: 2, sense: 'Smell', prompt: 'Catch 2 subtle scents—fresh air, tea, paper, or soap.' },
-  { count: 1, sense: 'Breathe', prompt: 'Take 1 slow breath out. Drop your shoulders by half an inch.' },
+  { count: 2, sense: 'Smell', prompt: 'Catch 2 subtle scents — fresh air, tea, paper, or soap.' },
+  { count: 1, sense: 'Breathe', prompt: 'Take 1 slow breath out. Drop your shoulders slightly.' },
 ]
 
 export function BreathingDialog() {
@@ -51,12 +51,12 @@ export function BreathingDialog() {
   const remaining = Math.max(1, Math.ceil(phaseLen - (cycle - phaseStart)))
   const eased = progress * progress * (3 - 2 * progress)
   const scale = reduceMotion
-    ? 1.2
+    ? 1.12
     : phase === 0
-      ? 1 + 0.34 * eased
+      ? 1 + 0.3 * eased
       : phase === 1
-        ? 1.34
-        : 1.34 - 0.34 * eased
+        ? 1.3
+        : 1.3 - 0.3 * eased
 
   const grounding = GROUNDING_STEPS[stepIndex]
   const doneGrounding = stepIndex >= GROUNDING_STEPS.length - 1
@@ -65,14 +65,14 @@ export function BreathingDialog() {
     <Modal
       open={open}
       onOpenChange={setOpen}
-      title="Peace space"
-      description="Take a minute to settle your nervous system before replying or studying."
+      title="Breathing & grounding"
+      description="Take a minute to settle before replying or studying."
       className="max-w-xl"
     >
       <div
         role="tablist"
         aria-label="Calming tools"
-        className="mb-4 flex gap-1 rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--ink))]/[0.03] p-1"
+        className="mb-4 flex gap-1 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-1"
       >
         <button
           type="button"
@@ -80,7 +80,7 @@ export function BreathingDialog() {
           aria-selected={tab === 'breathe'}
           onClick={() => setTab('breathe')}
           className={cn(
-            'flex-1 rounded-lg px-3 py-1.5 text-[0.78rem] font-medium transition-colors',
+            'h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
             tab === 'breathe' ? 'bg-[hsl(var(--card))] text-ink shadow-soft' : 'text-soft hover:text-ink'
           )}
         >
@@ -92,7 +92,7 @@ export function BreathingDialog() {
           aria-selected={tab === 'ground'}
           onClick={() => setTab('ground')}
           className={cn(
-            'flex-1 rounded-lg px-3 py-1.5 text-[0.78rem] font-medium transition-colors',
+            'h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
             tab === 'ground' ? 'bg-[hsl(var(--card))] text-ink shadow-soft' : 'text-soft hover:text-ink'
           )}
         >
@@ -106,50 +106,40 @@ export function BreathingDialog() {
             {PHASES[phase].label}, {remaining} seconds
           </p>
 
-          <div className="relative flex h-[19rem] items-center justify-center overflow-hidden rounded-2xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))]/35">
-            <div
-              className="pointer-events-none absolute inset-0 opacity-60"
-              style={{
-                background:
-                  'radial-gradient(50% 50% at 50% 50%, hsl(var(--mood-a) / 0.35), transparent 70%)',
-              }}
-              aria-hidden="true"
-            />
+          <div className="relative flex h-[18rem] items-center justify-center overflow-hidden rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))]">
             <div className="relative flex items-center justify-center">
               <span
-                className="absolute rounded-full border border-[hsl(var(--accent))]/20"
+                className="absolute rounded-full border border-[hsl(var(--ink))]/[0.1]"
                 style={{
-                  width: 250,
-                  height: 250,
-                  transform: `scale(${scale * 1.12})`,
+                  width: 224,
+                  height: 224,
+                  transform: `scale(${scale * 1.1})`,
                   transition: 'transform 140ms linear',
                 }}
                 aria-hidden="true"
               />
               <span
-                className="absolute rounded-full border border-[hsl(var(--accent))]/30"
+                className="absolute rounded-full border border-[hsl(var(--accent))]/40 bg-[hsl(var(--accent))]/[0.08]"
                 style={{
-                  width: 210,
-                  height: 210,
+                  width: 192,
+                  height: 192,
                   transform: `scale(${scale})`,
                   transition: 'transform 140ms linear',
-                  background:
-                    'radial-gradient(circle at 42% 35%, hsl(var(--mood-a) / 0.5), hsl(var(--mood-b) / 0.24) 62%, transparent 72%)',
                 }}
                 aria-hidden="true"
               />
               <div className="relative z-10 flex flex-col items-center">
-                <span className="font-serif text-6xl tabular-nums leading-none tracking-tight text-ink">
+                <span className="font-serif text-[3.5rem] tabular-nums leading-none tracking-tight text-ink">
                   {remaining}
                 </span>
-                <span className="mt-2 text-[0.8rem] font-medium text-soft">
+                <span className="mt-2 text-[0.8125rem] font-medium text-soft">
                   {running ? PHASES[phase].label : 'Paused'}
                 </span>
               </div>
             </div>
 
-            <p className="absolute bottom-4 left-0 right-0 text-center text-[0.68rem] text-soft/70">
-              {reduceMotion ? 'Motion is reduced. Follow the numbers.' : 'Follow the circle. Let it lead.'}
+            <p className="absolute bottom-3.5 left-0 right-0 text-center text-[0.75rem] text-muted-ink">
+              {reduceMotion ? 'Motion reduced — follow the count' : 'Follow the ring at your own pace'}
             </p>
           </div>
 
@@ -159,50 +149,47 @@ export function BreathingDialog() {
                 type="button"
                 onClick={() => setRunning((v) => !v)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[0.78rem] font-medium transition-colors',
+                  'inline-flex h-9 items-center gap-2 rounded-md px-3.5 text-[0.8125rem] font-medium transition-colors duration-150',
                   running
-                    ? 'bg-[hsl(var(--ink))]/[0.08] text-ink hover:bg-[hsl(var(--ink))]/[0.12]'
-                    : 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))]'
+                    ? 'bg-[hsl(var(--ink))]/[0.08] text-ink hover:bg-[hsl(var(--ink))]/[0.14]'
+                    : 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] shadow-inset'
                 )}
               >
-                {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                {running ? 'Pause' : 'Resume'}
+                {running ? (
+                  <Pause className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Play className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                <span>{running ? 'Pause' : 'Resume'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setElapsed(0)}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[0.78rem] text-soft transition-colors hover:text-ink"
+                className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.05] hover:text-ink"
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Start over
+                <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
+                <span>Restart</span>
               </button>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-[0.78rem] text-soft transition-colors hover:text-ink"
+              className="h-9 rounded-md px-3 text-[0.8125rem] text-soft transition-colors duration-150 hover:text-ink"
             >
-              I’m done
+              Done
             </button>
           </div>
         </>
       ) : (
         <>
-          <div className="relative flex h-[19rem] flex-col items-center justify-center overflow-hidden rounded-2xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))]/35 px-6 text-center">
-            <div
-              className="pointer-events-none absolute inset-0 opacity-45"
-              style={{
-                background:
-                  'radial-gradient(60% 60% at 50% 45%, hsl(var(--mood-a) / 0.28), transparent 72%)',
-              }}
-              aria-hidden="true"
-            />
-            <span className="relative z-10 inline-flex items-center gap-2 rounded-full border border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/10 px-3 py-1 font-mono text-[0.72rem] text-ink">
+          <div className="relative flex h-[18rem] flex-col items-center justify-center overflow-hidden rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))] px-6 text-center">
+            <span className="inline-flex items-center gap-2 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] px-2.5 py-1 font-mono text-[0.75rem] tabular-nums text-soft">
               {grounding.count} · {grounding.sense}
             </span>
-            <p className="relative z-10 mt-5 max-w-[30ch] font-serif text-2xl leading-snug text-ink">
+            <p className="mt-5 max-w-[30ch] font-serif text-[1.5rem] leading-snug text-ink">
               {grounding.prompt}
             </p>
-            <div className="relative z-10 mt-7 flex items-center gap-2">
+            <div className="mt-6 flex items-center gap-1.5">
               {GROUNDING_STEPS.map((s, idx) => (
                 <button
                   key={s.count}
@@ -210,12 +197,12 @@ export function BreathingDialog() {
                   aria-label={`Step ${s.count}: ${s.sense}`}
                   onClick={() => setStepIndex(idx)}
                   className={cn(
-                    'h-2 rounded-full transition-all duration-300',
+                    'h-1.5 w-6 rounded-full transition-colors duration-150',
                     idx === stepIndex
-                      ? 'w-7 bg-[hsl(var(--accent))]'
+                      ? 'bg-[hsl(var(--accent))]'
                       : idx < stepIndex
-                        ? 'w-2 bg-[hsl(var(--accent))]/45'
-                        : 'w-2 bg-[hsl(var(--ink))]/15'
+                        ? 'bg-[hsl(var(--accent))]/45'
+                        : 'bg-[hsl(var(--ink))]/[0.14]'
                   )}
                 />
               ))}
@@ -228,31 +215,34 @@ export function BreathingDialog() {
                 <button
                   type="button"
                   onClick={() => setStepIndex((i) => Math.min(GROUNDING_STEPS.length - 1, i + 1))}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(var(--accent))] px-4 py-2 text-[0.78rem] font-medium text-[hsl(var(--accent-foreground))] shadow-soft"
+                  className="press-scale inline-flex h-9 items-center gap-2 rounded-md bg-[hsl(var(--accent))] px-3.5 text-[0.8125rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset"
                 >
-                  Next step <ArrowRight className="h-3.5 w-3.5" />
+                  <span>Next step</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(var(--accent))] px-4 py-2 text-[0.78rem] font-medium text-[hsl(var(--accent-foreground))] shadow-soft"
+                  className="press-scale inline-flex h-9 items-center gap-2 rounded-md bg-[hsl(var(--accent))] px-3.5 text-[0.8125rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset"
                 >
-                  <Check className="h-3.5 w-3.5" /> Back to chat
+                  <Check className="h-4 w-4" strokeWidth={1.5} />
+                  <span>Back to chat</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setStepIndex(0)}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[0.78rem] text-soft transition-colors hover:text-ink"
+                className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.05] hover:text-ink"
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Restart
+                <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
+                <span>Restart</span>
               </button>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-[0.78rem] text-soft transition-colors hover:text-ink"
+              className="h-9 rounded-md px-3 text-[0.8125rem] text-soft transition-colors duration-150 hover:text-ink"
             >
               Close
             </button>

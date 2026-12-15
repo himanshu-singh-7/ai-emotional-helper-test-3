@@ -11,7 +11,7 @@ const ICONS = {
   dot: CircleDot,
 }
 
-export function MoodIcon({ name = 'dot', className, strokeWidth = 1.7 }) {
+export function MoodIcon({ name = 'dot', className, strokeWidth = 1.5 }) {
   const Icon = ICONS[name] || Circle
   return <Icon className={className} strokeWidth={strokeWidth} aria-hidden="true" />
 }

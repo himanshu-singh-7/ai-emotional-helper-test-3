@@ -9,28 +9,28 @@ export function SafetyCard() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
       role="region"
       aria-label="Support options"
-      className="mx-auto w-full max-w-chat px-3 md:px-6"
+      className="mx-auto w-full max-w-chat px-4 md:px-6"
     >
-      <div className="overflow-hidden rounded-2xl border border-[hsl(var(--lamp))]/35 bg-[hsl(var(--card))]/[0.92] shadow-lift backdrop-blur-xl">
+      <div className="overflow-hidden rounded-xl border border-[hsl(var(--lamp))]/35 bg-[hsl(var(--card))] shadow-lift">
         <div className="flex gap-3 p-4 sm:p-5">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[hsl(var(--lamp))]/15 text-[hsl(var(--lamp))]">
-            <LifeBuoy className="h-[1.125rem] w-[1.125rem]" />
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--lamp))]/15 text-[hsl(var(--lamp))]">
+            <LifeBuoy className="h-4 w-4" strokeWidth={1.5} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-serif text-xl leading-snug tracking-tight text-ink">
-              What you said matters.
+            <p className="text-[1rem] font-semibold leading-snug text-ink">
+              What you said matters
             </p>
-            <p className="mt-1 text-[0.82rem] leading-relaxed text-soft">
+            <p className="mt-1 text-[0.8125rem] leading-relaxed text-soft">
               You do not have to hold this alone. If you might act on these thoughts, reach a real
-              person now. You deserve someone on the line with you.
+              person now.
             </p>
 
-            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {HELPLINES.map((line) => {
                 const isLink = Boolean(line.href)
                 const Tag = isLink ? 'a' : 'div'
@@ -44,20 +44,20 @@ export function SafetyCard() {
                           rel: 'noreferrer',
                         }
                       : {})}
-                    className="group flex items-center gap-2.5 rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 px-3 py-2 transition-colors hover:border-[hsl(var(--lamp))]/40 hover:bg-[hsl(var(--lamp))]/[0.07]"
+                    className="group flex items-center gap-2.5 rounded-lg border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] px-3 py-2 transition-colors duration-150 hover:border-[hsl(var(--lamp))]/45"
                   >
-                    <span className="text-[hsl(var(--lamp))]">
+                    <span className="shrink-0 text-[hsl(var(--lamp))]">
                       {line.href?.startsWith('http') ? (
-                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        <ArrowUpRight className="h-4 w-4" strokeWidth={1.5} />
                       ) : (
-                        <Phone className="h-3.5 w-3.5" />
+                        <Phone className="h-4 w-4" strokeWidth={1.5} />
                       )}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-[0.78rem] font-medium text-ink">
+                      <span className="block truncate text-[0.8125rem] font-medium text-ink">
                         {line.label}
                       </span>
-                      <span className="block truncate text-[0.66rem] text-soft">
+                      <span className="block truncate text-[0.75rem] text-muted-ink">
                         {line.region} · {line.detail}
                       </span>
                     </span>
@@ -70,12 +70,12 @@ export function SafetyCard() {
               <button
                 type="button"
                 onClick={acknowledge}
-                className="rounded-full bg-[hsl(var(--ink))]/[0.08] px-3 py-1.5 text-[0.72rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--ink))]/[0.12]"
+                className="h-8 rounded-md bg-[hsl(var(--ink))]/[0.08] px-3 text-[0.75rem] font-medium text-ink transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.14]"
               >
                 I’m safe for now
               </button>
-              <span className="text-[0.68rem] text-soft">
-                This card hides, but the helplines stay in the menu.
+              <span className="text-[0.75rem] text-muted-ink">
+                Helplines stay available in the sidebar and menu
               </span>
             </div>
           </div>

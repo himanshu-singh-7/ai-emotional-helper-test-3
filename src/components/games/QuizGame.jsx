@@ -1,5 +1,6 @@
 import React from 'react'
-import { ArrowRight, CheckCircle2, RotateCcw, Sparkles } from 'lucide-react'
+import { ArrowRight, CheckCircle2, RotateCcw } from 'lucide-react'
+import { PresenceMark } from '@/components/Brand.jsx'
 import { cn } from '@/lib/utils'
 
 const QUESTION_BANK = {
@@ -162,16 +163,16 @@ export function QuizGame({ onWin }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1 rounded-full border border-[hsl(var(--ink))]/10 bg-[hsl(var(--ink))]/[0.03] p-0.5">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-1">
           {TOPICS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => startTopic(t.id)}
               className={cn(
-                'rounded-full px-3 py-1 text-[0.72rem] font-medium transition-colors',
+                'h-7 rounded-sm px-2.5 text-[0.75rem] font-medium transition-colors duration-150',
                 topic === t.id
-                  ? 'bg-[hsl(var(--accent))]/[0.18] text-ink'
+                  ? 'bg-[hsl(var(--card))] text-ink shadow-soft'
                   : 'text-soft hover:text-ink'
               )}
             >
@@ -180,43 +181,44 @@ export function QuizGame({ onWin }) {
           ))}
         </div>
 
-        <div className="font-mono text-[0.72rem] text-soft">
-          You <span className="font-semibold text-ink">{youScore}</span> · Ocita{' '}
-          <span className="font-semibold text-[hsl(var(--accent))]">{ocitaScore}</span>
+        <div className="font-mono text-[0.75rem] tabular-nums text-soft">
+          You <span className="font-medium text-ink">{youScore}</span> · Ocita{' '}
+          <span className="font-medium text-[hsl(var(--accent))]">{ocitaScore}</span>
         </div>
       </div>
 
       {finished ? (
-        <div className="rounded-2xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 p-6 text-center">
-          <CheckCircle2 className="mx-auto h-8 w-8 text-[hsl(var(--accent))]" />
-          <h3 className="mt-3 font-serif text-2xl text-ink">
+        <div className="rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] p-6 text-center">
+          <CheckCircle2 className="mx-auto h-7 w-7 text-[hsl(var(--accent))]" strokeWidth={1.5} />
+          <h3 className="mt-3 text-[1.125rem] font-semibold text-ink">
             {youScore > ocitaScore
-              ? 'You took the match!'
+              ? 'You took the match'
               : youScore === ocitaScore
-                ? 'A friendly tie!'
-                : 'Ocita edged ahead this round.'}
+                ? 'Friendly tie'
+                : 'Ocita edged ahead'}
           </h3>
-          <p className="mt-1.5 text-sm text-soft">
+          <p className="mt-1.5 text-[0.8125rem] text-soft">
             Final score: You {youScore}/{questions.length} · Ocita {ocitaScore}/{questions.length}.{' '}
             {youScore >= ocitaScore
-              ? 'Nice brain warm-up—your focus is working.'
+              ? 'Nice mental warm-up.'
               : 'Good warm-up either way. Want to try another category?'}
           </p>
           <button
             type="button"
             onClick={() => startTopic(topic)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[hsl(var(--accent))] px-4 py-2 text-[0.78rem] font-medium text-[hsl(var(--accent-foreground))] shadow-soft"
+            className="press-scale mt-4 inline-flex h-9 items-center gap-2 rounded-md bg-[hsl(var(--accent))] px-3.5 text-[0.8125rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset"
           >
-            <RotateCcw className="h-3.5 w-3.5" /> Play again
+            <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
+            <span>Play again</span>
           </button>
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="rounded-2xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 p-4">
-            <p className="font-mono text-[0.68rem] text-soft">
+          <div className="rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] p-4">
+            <p className="font-mono text-[0.75rem] tabular-nums text-muted-ink">
               Question {index + 1} of {questions.length}
             </p>
-            <p className="mt-1.5 text-[0.95rem] font-medium leading-relaxed text-ink">
+            <p className="mt-1.5 text-[0.9375rem] font-medium leading-relaxed text-ink">
               {current.q}
             </p>
           </div>
@@ -235,12 +237,12 @@ export function QuizGame({ onWin }) {
                   disabled={revealed}
                   onClick={() => choose(idx)}
                   className={cn(
-                    'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-[0.84rem] transition-colors',
+                    'flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left text-[0.8125rem] transition-colors duration-150',
                     !revealed &&
-                      'border-[hsl(var(--ink))]/10 bg-[hsl(var(--card))]/70 text-ink hover:border-[hsl(var(--accent))]/45 hover:bg-[hsl(var(--accent))]/[0.08]',
+                      'border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] text-ink hover:border-[hsl(var(--accent))]/45 hover:bg-[hsl(var(--surface-2))]',
                     revealed &&
                       isCorrect &&
-                      'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/[0.16] text-ink',
+                      'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/[0.14] text-ink',
                     revealed &&
                       isPicked &&
                       !isCorrect &&
@@ -248,12 +250,12 @@ export function QuizGame({ onWin }) {
                     revealed &&
                       !isPicked &&
                       !isCorrect &&
-                      'border-[hsl(var(--ink))]/[0.06] bg-[hsl(var(--card))]/30 text-soft'
+                      'border-[hsl(var(--ink))]/[0.06] bg-[hsl(var(--card))]/50 text-muted-ink'
                   )}
                 >
                   <span>{opt}</span>
                   {revealed && isAiPicked && (
-                    <span className="shrink-0 rounded-full bg-[hsl(var(--ink))]/[0.08] px-2 py-0.5 text-[0.65rem] text-soft">
+                    <span className="shrink-0 rounded-sm bg-[hsl(var(--ink))]/[0.08] px-2 py-0.5 text-[0.75rem] text-soft">
                       Ocita’s pick
                     </span>
                   )}
@@ -263,18 +265,18 @@ export function QuizGame({ onWin }) {
           </div>
 
           {picked !== null && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))]/45 px-3.5 py-2.5">
-              <div className="flex items-start gap-2">
-                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" />
-                <p className="text-[0.76rem] leading-relaxed text-soft">{current.fact}</p>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-3.5 py-2.5">
+              <div className="flex items-start gap-2.5">
+                <PresenceMark size={18} className="mt-0.5 text-[hsl(var(--accent))]" />
+                <p className="text-[0.8125rem] leading-relaxed text-soft">{current.fact}</p>
               </div>
               <button
                 type="button"
                 onClick={next}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[hsl(var(--accent))] px-3.5 py-1.5 text-[0.74rem] font-medium text-[hsl(var(--accent-foreground))]"
+                className="press-scale inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[hsl(var(--accent))] px-3 text-[0.75rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset"
               >
-                {index === questions.length - 1 ? 'Results' : 'Next'}
-                <ArrowRight className="h-3 w-3" />
+                <span>{index === questions.length - 1 ? 'Results' : 'Next'}</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             </div>
           )}

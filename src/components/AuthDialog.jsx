@@ -51,14 +51,14 @@ export function AuthDialog() {
     <Modal
       open={open}
       onOpenChange={setOpen}
-      title={mode === 'signup' ? 'Create your space' : 'Welcome back'}
-      description="Sign in so Ocita remembers your name, chats, and shared context across every conversation."
+      title={mode === 'signup' ? 'Create account' : 'Log in'}
+      description="Sync your chats and shared context across sessions."
       className="max-w-md"
     >
       <div
         role="tablist"
         aria-label="Account mode"
-        className="mb-4 flex gap-1 rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--ink))]/[0.03] p-1"
+        className="mb-4 flex gap-1 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-1"
       >
         <button
           type="button"
@@ -69,7 +69,7 @@ export function AuthDialog() {
             setError(null)
           }}
           className={cn(
-            'flex-1 rounded-lg px-3 py-1.5 text-[0.78rem] font-medium transition-colors',
+            'h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
             mode === 'login' ? 'bg-[hsl(var(--card))] text-ink shadow-soft' : 'text-soft hover:text-ink'
           )}
         >
@@ -84,7 +84,7 @@ export function AuthDialog() {
             setError(null)
           }}
           className={cn(
-            'flex-1 rounded-lg px-3 py-1.5 text-[0.78rem] font-medium transition-colors',
+            'h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
             mode === 'signup' ? 'bg-[hsl(var(--card))] text-ink shadow-soft' : 'text-soft hover:text-ink'
           )}
         >
@@ -95,8 +95,8 @@ export function AuthDialog() {
       <form onSubmit={submit} className="space-y-3.5">
         {mode === 'signup' && (
           <div>
-            <label htmlFor="auth-name" className="block text-[0.76rem] font-medium text-ink">
-              What should Ocita call you?
+            <label htmlFor="auth-name" className="block text-[0.8125rem] font-medium text-ink">
+              Preferred name
             </label>
             <input
               id="auth-name"
@@ -106,14 +106,14 @@ export function AuthDialog() {
               maxLength={60}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Your first name or nickname"
-              className="mt-1.5 w-full rounded-xl border border-[hsl(var(--ink))]/15 bg-[hsl(var(--background))]/55 px-3.5 py-2.5 text-sm text-ink placeholder:text-soft/60 outline-none focus:border-[hsl(var(--accent))]/60"
+              placeholder="First name or nickname"
+              className="mt-1.5 h-10 w-full rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--surface-2))] px-3 text-[0.875rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/60"
             />
           </div>
         )}
 
         <div>
-          <label htmlFor="auth-email" className="block text-[0.76rem] font-medium text-ink">
+          <label htmlFor="auth-email" className="block text-[0.8125rem] font-medium text-ink">
             Email
           </label>
           <input
@@ -123,12 +123,12 @@ export function AuthDialog() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@university.edu"
-            className="mt-1.5 w-full rounded-xl border border-[hsl(var(--ink))]/15 bg-[hsl(var(--background))]/55 px-3.5 py-2.5 text-sm text-ink placeholder:text-soft/60 outline-none focus:border-[hsl(var(--accent))]/60"
+            className="mt-1.5 h-10 w-full rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--surface-2))] px-3 text-[0.875rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/60"
           />
         </div>
 
         <div>
-          <label htmlFor="auth-password" className="block text-[0.76rem] font-medium text-ink">
+          <label htmlFor="auth-password" className="block text-[0.8125rem] font-medium text-ink">
             Password
           </label>
           <input
@@ -139,12 +139,15 @@ export function AuthDialog() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 6 characters"
-            className="mt-1.5 w-full rounded-xl border border-[hsl(var(--ink))]/15 bg-[hsl(var(--background))]/55 px-3.5 py-2.5 text-sm text-ink placeholder:text-soft/60 outline-none focus:border-[hsl(var(--accent))]/60"
+            className="mt-1.5 h-10 w-full rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--surface-2))] px-3 text-[0.875rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/60"
           />
         </div>
 
         {error && (
-          <p role="alert" className="rounded-xl border border-[hsl(var(--danger))]/30 bg-[hsl(var(--danger))]/10 px-3 py-2 text-[0.76rem] text-[hsl(var(--danger))]">
+          <p
+            role="alert"
+            className="rounded-md border border-[hsl(var(--danger))]/30 bg-[hsl(var(--danger))]/10 px-3 py-2 text-[0.8125rem] text-[hsl(var(--danger))]"
+          >
             {error}
           </p>
         )}
@@ -152,20 +155,20 @@ export function AuthDialog() {
         <button
           type="submit"
           disabled={busy}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[hsl(var(--accent))] px-4 py-2.5 text-sm font-semibold text-[hsl(var(--accent-foreground))] shadow-soft transition-all hover:brightness-105 disabled:opacity-60"
+          className="press-scale flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[hsl(var(--accent))] px-4 text-[0.875rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset transition-opacity duration-150 hover:opacity-90 disabled:opacity-60"
         >
           {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
           ) : mode === 'signup' ? (
-            <UserPlus className="h-4 w-4" />
+            <UserPlus className="h-4 w-4" strokeWidth={1.5} />
           ) : (
-            <LogIn className="h-4 w-4" />
+            <LogIn className="h-4 w-4" strokeWidth={1.5} />
           )}
-          {busy ? 'Please wait…' : mode === 'signup' ? 'Create account & sync' : 'Log in'}
+          <span>{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Log in'}</span>
         </button>
 
-        <p className="text-center text-[0.68rem] leading-relaxed text-soft">
-          Any chats you already started on this browser stay attached to your account.
+        <p className="text-center text-[0.75rem] leading-relaxed text-muted-ink">
+          Existing chats on this browser transfer to your account
         </p>
       </form>
     </Modal>

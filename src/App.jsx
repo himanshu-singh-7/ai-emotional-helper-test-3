@@ -10,7 +10,16 @@ import { BreathingDialog } from '@/components/BreathingDialog.jsx'
 import { GamesDialog } from '@/components/GamesDialog.jsx'
 import { SettingsDialog } from '@/components/SettingsDialog.jsx'
 import { AuthDialog } from '@/components/AuthDialog.jsx'
+import { LandingPage } from '@/components/LandingPage.jsx'
 import { cn } from '@/lib/utils'
+
+function initialView() {
+  if (typeof window === 'undefined') return 'landing'
+  if (window.location.hash === '#chat' || window.location.pathname === '/chat') {
+    return 'chat'
+  }
+  return 'landing'
+}
 
 export function App() {
   const activeId = useAppStore((s) => s.activeId)
@@ -18,7 +27,10 @@ export function App() {
   const prefs = useAppStore((s) => s.prefs)
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const createSession = useAppStore((s) => s.createSession)
+  const setDraft = useAppStore((s) => s.setDraft)
+  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
   const initAuthAndSync = useAppStore((s) => s.initAuthAndSync)
+  const [view, setView] = React.useState(initialView)
 
   React.useEffect(() => {
     if (!activeId) createSession()
@@ -30,18 +42,62 @@ export function App() {
 
   React.useEffect(() => {
     const root = document.documentElement
-    root.classList.toggle('dark', prefs.theme === 'night')
-    root.style.colorScheme = prefs.theme === 'night' ? 'dark' : 'light'
+    const useDark = view === 'landing' || prefs.theme === 'night'
+    root.classList.toggle('dark', useDark)
+    root.style.colorScheme = useDark ? 'dark' : 'light'
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', prefs.theme === 'night' ? '#08101c' : '#f4f8fd')
-  }, [prefs.theme])
+      ?.setAttribute('content', useDark ? '#0b0e14' : '#f7f6f2')
+  }, [prefs.theme, view])
+
+  const enterChat = React.useCallback(
+    (prefillDraft = '') => {
+      if (!useAppStore.getState().activeId) {
+        createSession()
+      }
+      if (prefillDraft) {
+        setDraft(prefillDraft)
+      }
+      setView('chat')
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '#chat')
+      }
+      requestAnimationFrame(() => {
+        const el = document.getElementById('ocita-composer')
+        el?.focus()
+        if (prefillDraft && el) {
+          el.setSelectionRange(prefillDraft.length, prefillDraft.length)
+        }
+      })
+    },
+    [createSession, setDraft]
+  )
+
+  const goLanding = React.useCallback(() => {
+    setView('landing')
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', window.location.pathname || '/')
+      window.scrollTo({ top: 0, behavior: 'auto' })
+    }
+  }, [])
 
   const crisisVisible = Boolean(
     session &&
       !session.safetyAcknowledged &&
       session.messages.some((message) => message.role === 'user' && message.crisis)
   )
+
+  if (view === 'landing') {
+    return (
+      <div className={cn(prefs.reduceMotion && 'reduce-motion')}>
+        <LandingPage
+          onEnterChat={enterChat}
+          onOpenAuth={() => setAuthOpen(true)}
+        />
+        <AuthDialog />
+      </div>
+    )
+  }
 
   return (
     <div
@@ -52,7 +108,7 @@ export function App() {
     >
       <BackgroundField mood={session?.mood} />
 
-      {!isFocusMode && <Sidebar />}
+      {!isFocusMode && <Sidebar onGoLanding={goLanding} />}
 
       <main className="relative z-10 flex h-full min-w-0 flex-1 flex-col">
         <ChatHeader />
@@ -65,7 +121,7 @@ export function App() {
         <Composer />
       </main>
 
-      <MobileSidebar />
+      <MobileSidebar onGoLanding={goLanding} />
       <BreathingDialog />
       <GamesDialog />
       <SettingsDialog />

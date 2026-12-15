@@ -25,14 +25,14 @@ export function GamesDialog() {
     <Modal
       open={open}
       onOpenChange={(next) => setOpen(next)}
-      title="Play together"
-      description="A calm brain break with Ocita. Whenever you’re ready, jump back into chat."
+      title="Short break"
+      description="Step away from heavy thoughts for a couple of minutes."
       className="max-w-xl"
     >
       <div
         role="tablist"
         aria-label="Inbuilt games"
-        className="mb-4 flex gap-1 rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--ink))]/[0.03] p-1"
+        className="mb-4 flex gap-1 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-1"
       >
         {TABS.map((t) => (
           <button
@@ -42,7 +42,7 @@ export function GamesDialog() {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              'flex-1 rounded-lg px-2.5 py-1.5 text-[0.75rem] font-medium transition-colors',
+              'h-8 flex-1 rounded-sm px-2.5 text-[0.75rem] font-medium transition-colors duration-150',
               tab === t.id
                 ? 'bg-[hsl(var(--card))] text-ink shadow-soft'
                 : 'text-soft hover:text-ink'
@@ -57,14 +57,14 @@ export function GamesDialog() {
       {tab === 'rps' && <RpsGame onWin={() => recordGameWin('rps')} />}
       {tab === 'quiz' && <QuizGame onWin={() => recordGameWin('quiz')} />}
 
-      <div className="mt-4 flex items-center justify-between border-t border-[hsl(var(--ink))]/[0.08] pt-3 text-[0.7rem] text-soft">
-        <span>
-          Shared wins: {gameStats.chessWins} chess · {gameStats.rpsWins} RPS · {gameStats.quizWins} quiz
+      <div className="mt-4 flex items-center justify-between border-t border-[hsl(var(--ink))]/[0.08] pt-3 text-[0.75rem] text-muted-ink">
+        <span className="font-mono tabular-nums">
+          Wins: {gameStats.chessWins} chess · {gameStats.rpsWins} RPS · {gameStats.quizWins} quiz
         </span>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="text-[0.76rem] text-soft transition-colors hover:text-ink"
+          className="h-8 rounded-md px-2.5 text-[0.8125rem] text-soft transition-colors duration-150 hover:text-ink"
         >
           Back to chat
         </button>

@@ -17,15 +17,14 @@ function Inline({ text }) {
       )
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      return (
-        <em key={i} className="italic">
-          {part.slice(1, -1)}
-        </em>
-      )
+      return <span key={i}>{part.slice(1, -1)}</span>
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
-        <code key={i} className="rounded bg-[hsl(var(--ink))]/[0.06] px-1 py-0.5 font-mono text-[0.85em]">
+        <code
+          key={i}
+          className="rounded-sm bg-[hsl(var(--ink))]/[0.07] px-1.5 py-0.5 font-mono text-[0.85em]"
+        >
           {part.slice(1, -1)}
         </code>
       )
@@ -46,7 +45,7 @@ function RichText({ text }) {
             <ul key={blockIndex} className="my-2 space-y-1.5 pl-4">
               {lines.map((line, i) => (
                 <li key={i} className="relative list-none">
-                  <span className="absolute -left-4 top-[0.62em] h-1 w-1 rounded-full bg-[hsl(var(--accent))]" />
+                  <span className="absolute -left-4 top-[0.65em] h-1 w-1 rounded-full bg-[hsl(var(--accent))]" />
                   <Inline text={line.replace(/^\s*[-•*]\s+/, '')} />
                 </li>
               ))}
@@ -71,7 +70,7 @@ function useTypewriter(text, enabled) {
       setCount(text.length)
       return
     }
-    const duration = Math.min(1600, 500 + text.length * 7)
+    const duration = Math.min(1400, 420 + text.length * 6)
     const start = performance.now()
     let frame
     const step = (now) => {
@@ -121,32 +120,38 @@ export function MessageBubble({
   }
 
   const fontSize =
-    textSize === 'sm' ? '0.9rem' : textSize === 'lg' ? '1.06rem' : '0.97rem'
+    textSize === 'sm' ? '0.875rem' : textSize === 'lg' ? '1.0625rem' : '0.9375rem'
 
   if (isUser) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: 10 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         className="group flex justify-end"
       >
-        <div className="max-w-[86%] md:max-w-[80%]">
+        <div className="max-w-[85%] md:max-w-[78%]">
           <div
-            className="rounded-[1.15rem] rounded-br-[0.45rem] border border-[hsl(var(--accent))]/[0.22] bg-[hsl(var(--accent))]/[0.11] px-4 py-2.5 leading-relaxed text-ink"
+            className="rounded-xl rounded-br-sm border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] px-4 py-2.5 leading-relaxed text-ink"
             style={{ fontSize }}
           >
             <div className="message-prose">{message.content}</div>
           </div>
-          <div className="mt-1.5 flex items-center justify-end gap-2 pr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-            <span className="font-mono text-[0.62rem] text-soft">{clockTime(message.at)}</span>
+          <div className="mt-1.5 flex items-center justify-end gap-2 pr-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+            <span className="font-mono text-[0.75rem] tabular-nums text-muted-ink">
+              {clockTime(message.at)}
+            </span>
             <button
               type="button"
               onClick={copy}
-              className="text-soft transition-colors hover:text-ink"
+              className="text-muted-ink transition-colors duration-150 hover:text-ink"
               aria-label="Copy message"
             >
-              {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copied ? (
+                <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+              ) : (
+                <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+              )}
             </button>
           </div>
         </div>
@@ -156,29 +161,35 @@ export function MessageBubble({
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="group flex gap-3"
       aria-label="Ocita's message"
     >
-      <span className="mt-0.5 text-[hsl(var(--accent))]/80">
-        <PresenceMark size={26} animated={false} />
+      <span className="mt-0.5 text-[hsl(var(--accent))]/85">
+        <PresenceMark size={24} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="mb-1.5 flex items-center gap-2">
-          <span className="text-[0.72rem] font-medium text-soft">Ocita</span>
-          <span className="font-mono text-[0.62rem] text-soft/60">{clockTime(message.at)}</span>
+        <div className="mb-1 flex items-center gap-2">
+          <span className="text-[0.8125rem] font-medium text-ink">Ocita</span>
+          <span className="font-mono text-[0.75rem] tabular-nums text-muted-ink">
+            {clockTime(message.at)}
+          </span>
         </div>
         <div
-          className="leading-[1.78]"
-          style={{ fontSize, color: 'hsl(var(--ink) / 0.92)' }}
+          className="leading-[1.72] text-ink/95"
+          style={{ fontSize }}
         >
           <RichText text={revealed} />
           {showTyping && (
-            <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[0.12em] animate-pulse bg-[hsl(var(--accent))]" />
+            <span
+              className="ml-0.5 inline-block h-[0.95em] w-[2px] translate-y-[0.1em] bg-[hsl(var(--accent))]"
+              aria-hidden="true"
+            />
           )}
         </div>
+
         {isLast && !showTyping && !typingFor && (
           <div className="mt-3 space-y-2">
             {Array.isArray(message.options) && message.options.length > 0 && (
@@ -196,7 +207,7 @@ export function MessageBubble({
                         onSelectOption?.(opt)
                       }
                     }}
-                    className="pill border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/[0.08] text-ink hover:border-[hsl(var(--accent))]/60 hover:bg-[hsl(var(--accent))]/[0.16]"
+                    className="pill"
                   >
                     {opt}
                   </button>
@@ -210,39 +221,46 @@ export function MessageBubble({
                   <button
                     type="button"
                     onClick={() => onStartGame?.(message.inviteGame)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[hsl(var(--accent))] px-3.5 py-1.5 text-[0.76rem] font-medium text-[hsl(var(--accent-foreground))] shadow-soft transition-transform active:scale-95"
+                    className="press-scale inline-flex h-8 items-center gap-2 rounded-md bg-[hsl(var(--accent))] px-3 text-[0.8125rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset transition-opacity duration-150 hover:opacity-90"
                   >
-                    <Gamepad2 className="h-3.5 w-3.5" />
-                    Yes, play {GAME_NAMES[message.inviteGame]}
+                    <Gamepad2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                    <span>Play {GAME_NAMES[message.inviteGame]}</span>
                   </button>
                 )}
                 {message.inviteBreathing && (
                   <button
                     type="button"
                     onClick={() => onStartBreathing?.()}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[hsl(var(--accent))]/35 bg-[hsl(var(--accent))]/[0.1] px-3.5 py-1.5 text-[0.76rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--accent))]/[0.18]"
+                    className="inline-flex h-8 items-center gap-2 rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--card))] px-3 text-[0.8125rem] font-medium text-ink transition-colors duration-150 hover:border-[hsl(var(--ink))]/25 hover:bg-[hsl(var(--surface-2))]"
                   >
-                    <Wind className="h-3.5 w-3.5 text-[hsl(var(--accent))]" />
-                    Take a 1-min breathing pause
+                    <Wind className="h-4 w-4 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.5} />
+                    <span>1-min breathing pause</span>
                   </button>
                 )}
               </div>
             )}
           </div>
         )}
+
         <div
           className={cn(
-            'mt-2 flex items-center gap-2 transition-opacity',
-            showTyping ? 'opacity-0' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+            'mt-2 flex items-center gap-2 transition-opacity duration-150',
+            showTyping
+              ? 'opacity-0'
+              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           )}
         >
           <button
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[0.68rem] text-soft transition-colors hover:bg-[hsl(var(--ink))]/5 hover:text-ink"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[0.75rem] text-muted-ink transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.05] hover:text-ink"
           >
-            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? (
+              <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+            ) : (
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+            )}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
       </div>

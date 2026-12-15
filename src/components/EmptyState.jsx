@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { ArrowUpRight, Lock, LogIn } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { dayPart } from '@/lib/time.ts'
-import { PresenceMark } from '@/components/Brand.jsx'
+import { MoodCheckIn } from '@/components/MoodCheckIn.jsx'
 
 const COPY = {
   'late night': {
@@ -53,75 +53,71 @@ export function EmptyState() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-16rem)] flex-col justify-center py-10">
+    <div className="flex min-h-[calc(100dvh-16rem)] flex-col justify-center py-8">
       <motion.div
-        initial={{ opacity: 0, y: 16 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       >
-        <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-[hsl(var(--ink))]/10 bg-[hsl(var(--card))]/50 px-3 py-1 text-[0.7rem] text-soft">
-          <span className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--accent))] breathe" />
-          Ocita is here
-        </span>
-
-        <h2 className="max-w-[24ch] text-balance font-serif text-[2.35rem] leading-[1.06] tracking-tight text-ink sm:text-5xl">
+        <h2 className="max-w-[22ch] text-balance font-serif text-[2.25rem] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[3rem]">
           {knownName ? `${copy.lead}, ${knownName}.` : `${copy.lead}.`}{' '}
-          <span className="italic text-[hsl(var(--accent))]">{copy.line}</span>
+          <span className="text-soft">{copy.line}</span>
         </h2>
-        <p className="mt-4 max-w-[44ch] text-[0.92rem] leading-relaxed text-soft">
-          Talk how you actually feel—stressed, angry, stuck, or quiet. Ocita picks up your pace and
+        <p className="mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed text-soft">
+          Talk how you actually feel — stressed, angry, stuck, or quiet. Ocita follows your pace and
           only asks what helps.
         </p>
       </motion.div>
 
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.6, delay: 0.18 }}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
         className="mt-8"
       >
-        <p className="mb-2.5 text-[0.7rem] text-soft/80">Or start with one of these</p>
-        <div className="flex flex-wrap gap-2">
+        <p className="mb-2.5 text-[0.75rem] font-medium text-muted-ink">
+          Start with a prompt
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
           {STARTERS.map((starter) => (
             <button
               key={starter}
               type="button"
               onClick={() => pick(starter)}
-              className="group inline-flex items-center gap-1.5 rounded-full border border-[hsl(var(--ink))]/10 bg-[hsl(var(--card))]/40 px-3.5 py-2 text-left text-[0.8rem] text-soft transition-all duration-200 hover:border-[hsl(var(--accent))]/35 hover:bg-[hsl(var(--card))]/80 hover:text-ink"
+              className="group flex items-center justify-between gap-3 rounded-lg border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))] px-3.5 py-2.5 text-left text-[0.8125rem] text-soft transition-colors duration-150 hover:border-[hsl(var(--ink))]/20 hover:bg-[hsl(var(--surface-2))] hover:text-ink"
             >
-              {starter}
-              <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-70" />
+              <span className="leading-snug">{starter}</span>
+              <ArrowUpRight
+                className="h-4 w-4 shrink-0 text-muted-ink transition-colors duration-150 group-hover:text-ink"
+                strokeWidth={1.5}
+              />
             </button>
           ))}
         </div>
       </motion.div>
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.32 }}
-        className="mt-9 flex flex-wrap items-center gap-3 text-[0.7rem] text-soft/70"
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <Lock className="h-3 w-3" />
+      <div className="mt-7 border-t border-[hsl(var(--ink))]/[0.08] pt-5">
+        <MoodCheckIn />
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[0.75rem] text-muted-ink">
+        <span className="inline-flex items-center gap-2">
+          <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
           {user
-            ? `Signed in as ${user.name} · Ocita remembers you across chats.`
-            : 'Private space. Sign in to sync & remember across chats.'}
+            ? `Signed in as ${user.name} · Cross-chat memory enabled`
+            : 'Private guest session on this browser'}
         </span>
         {!user && (
           <button
             type="button"
             onClick={() => setAuthOpen(true)}
-            className="inline-flex items-center gap-1 rounded-full border border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/[0.08] px-2.5 py-1 text-[0.68rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--accent))]/[0.16]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] px-2.5 text-[0.75rem] font-medium text-ink transition-colors duration-150 hover:border-[hsl(var(--ink))]/20"
           >
-            <LogIn className="h-3 w-3 text-[hsl(var(--accent))]" /> Log in
+            <LogIn className="h-3.5 w-3.5 text-[hsl(var(--accent))]" strokeWidth={1.5} />
+            <span>Log in to sync</span>
           </button>
         )}
-        <span className="ml-auto hidden items-center gap-1.5 sm:flex">
-          <PresenceMark size={16} className="text-[hsl(var(--accent))]/60" />
-          Not a therapist. A friend-like companion.
-        </span>
-      </motion.div>
+      </div>
     </div>
   )
 }
