@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 import { useAppStore, type Mood } from '@/store/useAppStore.ts'
-import { sendChatMessage } from '@/services/api.ts'
+import { sendChatMessage, type AttachmentPayload } from '@/services/api.ts'
 import { detectCrisis } from '@/lib/safety.ts'
+import type { ChatAttachment } from '@/lib/files.ts'
 
 const MAX_HISTORY = 24
 const VALID_MOODS = new Set<Mood>(['calm', 'anxious', 'low', 'angry', 'hopeful', 'overwhelmed', 'okay'])
@@ -15,11 +16,22 @@ function historyFor(sessionId: string) {
     .map((m) => ({ role: m.role, content: m.content }))
 }
 
+function toAttachmentPayloads(attachments: ChatAttachment[]): AttachmentPayload[] {
+  return attachments.map((a) => ({
+    name: a.name,
+    kind: a.kind,
+    mimeType: a.mimeType,
+    dataUrl: a.dataUrl,
+    text: a.text,
+  }))
+}
+
 async function requestReply(
   sessionId: string,
   lastUserMessageId: string | undefined,
   crisis: boolean,
-  severe: boolean
+  severe: boolean,
+  attachments: ChatAttachment[] = []
 ) {
   const state = useAppStore.getState()
   const session = state.sessions.find((s) => s.id === sessionId)
@@ -31,6 +43,7 @@ async function requestReply(
   try {
     const res = await sendChatMessage({
       messages: historyFor(sessionId),
+      attachments: attachments.length ? toAttachmentPayloads(attachments) : undefined,
       deviceId: state.deviceId,
       sessionId,
       sessionTitle: session.title,
@@ -59,7 +72,12 @@ async function requestReply(
       options: res.options?.length ? res.options : undefined,
       inviteGame: res.inviteGame && res.inviteGame !== 'none' ? res.inviteGame : undefined,
       inviteBreathing: Boolean(res.inviteBreathing),
+      artifact: res.artifact ?? null,
     })
+
+    if (res.artifact) {
+      useAppStore.getState().openCanvas(res.artifact.id)
+    }
   } catch (error) {
     useAppStore.getState().setError(
       (error as Error)?.message || 'Ocita could not answer right now.'
@@ -70,12 +88,19 @@ async function requestReply(
 }
 
 export function useChat() {
-  const send = useCallback(async (raw: string) => {
-    const text = raw.trim()
-    if (!text) return
-
+  const send = useCallback(async (raw: string, explicitAttachments?: ChatAttachment[]) => {
     const store = useAppStore.getState()
     if (store.typingFor) return
+
+    const attachments = explicitAttachments ?? store.pendingAttachments
+    const typedText = raw.trim()
+    if (!typedText && attachments.length === 0) return
+
+    const text =
+      typedText ||
+      (attachments.length === 1
+        ? `Attached ${attachments[0].name}`
+        : `Attached ${attachments.length} files`)
 
     let sessionId = store.activeId
     if (!sessionId || !store.sessions.some((s) => s.id === sessionId)) {
@@ -87,16 +112,32 @@ export function useChat() {
       .reverse()
       .find((m) => m.role === 'assistant')
 
-    const { detected, severe } = detectCrisis(text)
+    const combinedForSafety = [text, ...attachments.map((a) => a.text || '')]
+      .filter(Boolean)
+      .join('\n')
+    const { detected, severe } = detectCrisis(combinedForSafety)
+
     const userMsgId = useAppStore.getState().addMessage(sessionId, {
       role: 'user',
       content: text,
       crisis: detected,
+      attachments: attachments.length
+        ? attachments.map((a) => ({
+            id: a.id,
+            name: a.name,
+            kind: a.kind,
+            mimeType: a.mimeType,
+            size: a.size,
+            dataUrl: a.dataUrl,
+            pageCount: a.pageCount,
+          }))
+        : undefined,
     })
     useAppStore.getState().setDraft('')
+    useAppStore.getState().clearPendingAttachments()
 
     // If Ocita invited a game in the previous message and the student says yes, launch it right away!
-    if (!detected && lastAssistant?.inviteGame && YES_RE.test(text)) {
+    if (!detected && !attachments.length && lastAssistant?.inviteGame && YES_RE.test(text)) {
       const gameLabel =
         lastAssistant.inviteGame === 'chess'
           ? 'Chess'
@@ -112,7 +153,7 @@ export function useChat() {
       return
     }
 
-    await requestReply(sessionId, userMsgId, detected, severe)
+    await requestReply(sessionId, userMsgId, detected, severe, attachments)
   }, [])
 
   const retry = useCallback(async () => {

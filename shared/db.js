@@ -70,6 +70,7 @@ export async function ensureSchema(db) {
             invite_game TEXT,
             invite_breathing INTEGER DEFAULT 0,
             crisis INTEGER DEFAULT 0,
+            artifact_json TEXT,
             created_at INTEGER NOT NULL
           )`,
           `CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at ASC)`,
@@ -103,6 +104,11 @@ export async function ensureSchema(db) {
         ],
         'write'
       )
+      await db
+        .execute(`ALTER TABLE messages ADD COLUMN artifact_json TEXT`)
+        .catch(() => {
+          /* column already exists */
+        })
     })().catch((err) => {
       schemaReadyPromise = null
       throw err
@@ -440,8 +446,8 @@ export async function syncChatTurn(
     if (assistantMessage?.content) {
       await db.execute({
         sql: `INSERT OR IGNORE INTO messages (
-                id, session_id, role, content, mood, options_json, invite_game, invite_breathing, created_at
-              ) VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?)`,
+                id, session_id, role, content, mood, options_json, invite_game, invite_breathing, artifact_json, created_at
+              ) VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           assistantMessage.id || makeId('msg'),
           sessionId,
@@ -452,6 +458,7 @@ export async function syncChatTurn(
             ? assistantMessage.inviteGame
             : null,
           assistantMessage.inviteBreathing ? 1 : 0,
+          assistantMessage.artifact ? JSON.stringify(assistantMessage.artifact).slice(0, 32000) : null,
           assistantMessage.at || now + 1,
         ],
       })
@@ -501,7 +508,7 @@ export async function getSessionsForOwner(env, ownerId) {
   })
 
   const messageRows = await db.execute({
-    sql: `SELECT m.id, m.session_id, m.role, m.content, m.mood, m.options_json, m.invite_game, m.invite_breathing, m.crisis, m.created_at
+    sql: `SELECT m.id, m.session_id, m.role, m.content, m.mood, m.options_json, m.invite_game, m.invite_breathing, m.crisis, m.artifact_json, m.created_at
           FROM messages m
           INNER JOIN sessions s ON s.id = m.session_id
           WHERE s.device_id IN (${placeholders})
@@ -529,6 +536,15 @@ export async function getSessionsForOwner(env, ownerId) {
         /* ignore malformed options */
       }
     }
+    let artifact
+    if (row.artifact_json) {
+      try {
+        const parsed = JSON.parse(String(row.artifact_json))
+        if (parsed && typeof parsed === 'object') artifact = parsed
+      } catch {
+        /* ignore malformed artifact */
+      }
+    }
     msgsBySession.get(sid).push({
       id: String(row.id),
       role: row.role === 'user' ? 'user' : 'assistant',
@@ -539,6 +555,7 @@ export async function getSessionsForOwner(env, ownerId) {
       options,
       inviteGame: row.invite_game ? String(row.invite_game) : undefined,
       inviteBreathing: Boolean(row.invite_breathing),
+      artifact,
     })
   }
 

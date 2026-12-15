@@ -1,8 +1,10 @@
 import React from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Loader2, LogIn, UserPlus } from 'lucide-react'
 import { Modal } from '@/components/Modal.jsx'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { loginUser, signupUser } from '@/services/api.ts'
+import { EASE_OUT, SPRING_SNAPPY } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 export function AuthDialog() {
@@ -60,57 +62,67 @@ export function AuthDialog() {
         aria-label="Account mode"
         className="mb-4 flex gap-1 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-1"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'login'}
-          onClick={() => {
-            setMode('login')
-            setError(null)
-          }}
-          className={cn(
-            'h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
-            mode === 'login' ? 'bg-[hsl(var(--card))] text-ink shadow-soft' : 'text-soft hover:text-ink'
-          )}
-        >
-          Log in
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'signup'}
-          onClick={() => {
-            setMode('signup')
-            setError(null)
-          }}
-          className={cn(
-            'h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
-            mode === 'signup' ? 'bg-[hsl(var(--card))] text-ink shadow-soft' : 'text-soft hover:text-ink'
-          )}
-        >
-          Create account
-        </button>
+        {[
+          { id: 'login', label: 'Log in' },
+          { id: 'signup', label: 'Create account' },
+        ].map((item) => {
+          const active = mode === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setMode(item.id)
+                setError(null)
+              }}
+              className={cn(
+                'relative h-8 flex-1 rounded-sm px-3 text-[0.8125rem] font-medium transition-colors duration-150',
+                active ? 'text-ink' : 'text-soft hover:text-ink'
+              )}
+            >
+              {active && (
+                <motion.span
+                  layoutId="auth-tab-pill"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-sm bg-[hsl(var(--card))] shadow-soft"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          )
+        })}
       </div>
 
       <form onSubmit={submit} className="space-y-3.5">
-        {mode === 'signup' && (
-          <div>
-            <label htmlFor="auth-name" className="block text-[0.8125rem] font-medium text-ink">
-              Preferred name
-            </label>
-            <input
-              id="auth-name"
-              type="text"
-              required
-              minLength={2}
-              maxLength={60}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="First name or nickname"
-              className="mt-1.5 h-10 w-full rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--surface-2))] px-3 text-[0.875rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/60"
-            />
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {mode === 'signup' && (
+            <motion.div
+              key="auth-name-field"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT }}
+            >
+              <label htmlFor="auth-name" className="block text-[0.8125rem] font-medium text-ink">
+                Preferred name
+              </label>
+              <input
+                id="auth-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={60}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="First name or nickname"
+                className="mt-1.5 h-10 w-full rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--surface-2))] px-3 text-[0.875rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/60"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div>
           <label htmlFor="auth-email" className="block text-[0.8125rem] font-medium text-ink">

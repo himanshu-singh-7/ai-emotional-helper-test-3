@@ -8,6 +8,50 @@ const VALID_APPROACHES = new Set(['listen', 'steady', 'honest'])
 const VALID_GAMES = new Set(['none', 'chess', 'rps', 'quiz'])
 const VALID_REGISTERS = new Set(['casual', 'guarded', 'raw', 'playful'])
 const VALID_EMOJI_POLICIES = new Set(['none', 'mirror_light', 'warm_light'])
+const VALID_CANVAS = new Set(['none', 'presentation', 'quiz'])
+
+export function messageText(m) {
+  if (!m) return ''
+  let base = ''
+  if (typeof m.content === 'string') {
+    base = m.content
+  } else if (Array.isArray(m.content)) {
+    base = m.content
+      .filter((p) => p?.type === 'text' && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('\n')
+  }
+  if (Array.isArray(m.attachments) && m.attachments.length > 0) {
+    const attNotes = m.attachments
+      .map((a) =>
+        a?.kind === 'image'
+          ? `[Attached image: ${a.name || 'image'}]`
+          : `[Attached file: ${a?.name || 'document'}${a?.text ? ` — ${String(a.text).slice(0, 350)}` : ''}]`
+      )
+      .join('\n')
+    base = base ? `${base}\n${attNotes}` : attNotes
+  }
+  return base
+}
+
+export function detectCanvasIntent(text = '') {
+  const lower = String(text).toLowerCase()
+  if (
+    /\b(make|create|build|generate|write|design|turn\b.*\binto|put together|prep)\b[\s\S]{0,40}\b(presentation|slides?|slide deck|pitch deck|deck|powerpoint|ppt)\b|\b(presentation|slides?|slide deck)\s+(on|about|for|from)\b/i.test(
+      lower
+    )
+  ) {
+    return 'presentation'
+  }
+  if (
+    /\b(make|create|build|generate|give|take|start|run)\b[\s\S]{0,40}\b(quiz|practice test|mock test|practice questions|mcq|test me|quiz me)\b|\b(quiz me|test me|test my knowledge)\b/i.test(
+      lower
+    )
+  ) {
+    return 'quiz'
+  }
+  return 'none'
+}
 
 const HOT_ANGER_EMOJI_RE = /[🤬😡😠💢😤🖕]/u
 const IRRITATED_EMOJI_RE = /[🙄😒]/u
@@ -61,9 +105,11 @@ function extractJsonObject(text) {
 }
 
 export function heuristicPredictState(messages) {
-  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
+  const lastMsg = [...messages].reverse().find((m) => m.role === 'user')
+  const lastUser = messageText(lastMsg)
   const lower = lastUser.toLowerCase()
   const userUsedEmoji = ANY_EMOJI_RE.test(lastUser)
+  const wantCanvas = detectCanvasIntent(lastUser)
 
   const hotAngryPatterns =
     /\b(angry|mad|furious|pissed|hate|unfair|stupid|idiots?|sick of|fed up|bullshit|wtf|shut up|rage|fuming)\b/i
@@ -141,7 +187,9 @@ export function heuristicPredictState(messages) {
     subtext = 'genuine relief or bright spot'
   }
 
-  if (/\bchess\b/i.test(lower)) inviteGame = 'chess'
+  if (wantCanvas !== 'none') {
+    inviteGame = 'none'
+  } else if (/\bchess\b/i.test(lower)) inviteGame = 'chess'
   else if (/\b(rock paper|scissors|rps)\b/i.test(lower)) inviteGame = 'rps'
   else if (/\b(quiz|trivia|riddle)\b/i.test(lower)) inviteGame = 'quiz'
   else if (/\b(bored|play a game|distract me|brain break|game)\b/i.test(lower)) inviteGame = 'chess'
@@ -162,8 +210,9 @@ export function heuristicPredictState(messages) {
     subtext,
     emojiPolicy,
     userUsedEmoji,
-    needCheckIn: options.length > 0,
-    options,
+    wantCanvas,
+    needCheckIn: options.length > 0 && wantCanvas === 'none',
+    options: wantCanvas === 'none' ? options : [],
     inviteGame,
     inviteBreathing,
     source: 'heuristic',
@@ -182,11 +231,11 @@ export async function predictStudentState({ messages, env = {} }) {
 
   const recent = messages.slice(-8).map((m) => ({
     role: m.role,
-    content: m.content.slice(0, 800),
+    content: messageText(m).slice(0, 800),
   }))
 
   const system = `You are Clef, the emotional & subtext decision model for Ocita, a human-sounding companion for students.
-Analyze the student's latest message in conversation context—including words, punctuation, texting register, and EMOJIS—and output ONLY a compact JSON object with these exact keys:
+Analyze the student's latest message in conversation context—including words, punctuation, texting register, attachments, and EMOJIS—and output ONLY a compact JSON object with these exact keys:
 {
   "mood": "calm" | "anxious" | "low" | "angry" | "hopeful" | "overwhelmed" | "okay",
   "angerScore": number between 0 and 1,
@@ -195,6 +244,7 @@ Analyze the student's latest message in conversation context—including words, 
   "masked": boolean,
   "subtext": "short 4-12 word read of what is underneath",
   "emojiPolicy": "none" | "mirror_light" | "warm_light",
+  "wantCanvas": "none" | "presentation" | "quiz",
   "needCheckIn": boolean,
   "options": array of 0 to 3 very short clickable student replies (only when a choice genuinely reduces friction),
   "inviteGame": "none" | "chess" | "rps" | "quiz",
@@ -206,9 +256,14 @@ Rules:
   * 🤬 😡 😠 💢 😤 🙄 😒 signal anger/irritation. Calibrate angerScore: 0.0-0.25 calm, 0.30-0.54 mild edge, 0.55-0.74 clear anger/sarcasm, 0.75-1.0 high heat/rage.
   * 😭 can mean real grief/distress OR stressed exaggeration ("so cooked 😭")—use surrounding words.
   * 😰 😨 😱 🫨 🤯 😵‍💫 signal panic/overwhelm; 😔 💔 🥺 😢 signal sadness/low energy; 🫂 🤍 🥹 ✨ signal warmth/relief.
+- wantCanvas:
+  * "presentation" if the student asks to make/create/build slides, a presentation, or a deck.
+  * "quiz" if the student asks to make/take a study quiz, practice test, or be quizzed on a topic or uploaded file.
+  * Otherwise "none".
+- When wantCanvas is "presentation" or "quiz", keep inviteGame="none" and options=[].
 - Choose approach="listen" when raw, angry, masked, or exhausted; "honest" only when stuck in self-sabotage or asking for a real take; otherwise "steady".
 - emojiPolicy: "none" when angerScore >= 0.78 or very heavy/guarded anger; "mirror_light" when student uses emojis; otherwise "warm_light".
-- Set inviteGame ONLY if they ask for a game/break OR seem burnt out/stuck and a playful distraction would genuinely help.
+- Set inviteGame ONLY if wantCanvas="none" AND they ask for a game/break OR seem burnt out/stuck and a playful distraction would genuinely help.
 - Set inviteBreathing=true when anxiety, panic, overwhelm, or high anger appears.
 - Keep options empty [] unless a quick choice really helps a tired student.`
 
@@ -259,13 +314,24 @@ Rules:
         ? 'none'
         : parsed.emojiPolicy
       : fallback.emojiPolicy
-    const inviteGame = VALID_GAMES.has(parsed.inviteGame) ? parsed.inviteGame : fallback.inviteGame
-    const options = Array.isArray(parsed.options)
-      ? parsed.options
-          .filter((o) => typeof o === 'string' && o.trim().length > 0)
-          .slice(0, 3)
-          .map((o) => o.trim().slice(0, 48))
-      : []
+    const wantCanvas = VALID_CANVAS.has(parsed.wantCanvas)
+      ? parsed.wantCanvas
+      : fallback.wantCanvas
+    const inviteGame =
+      wantCanvas !== 'none'
+        ? 'none'
+        : VALID_GAMES.has(parsed.inviteGame)
+          ? parsed.inviteGame
+          : fallback.inviteGame
+    const options =
+      wantCanvas !== 'none'
+        ? []
+        : Array.isArray(parsed.options)
+          ? parsed.options
+              .filter((o) => typeof o === 'string' && o.trim().length > 0)
+              .slice(0, 3)
+              .map((o) => o.trim().slice(0, 48))
+          : []
 
     return {
       mood,
@@ -276,6 +342,7 @@ Rules:
       subtext,
       emojiPolicy,
       userUsedEmoji: fallback.userUsedEmoji,
+      wantCanvas,
       needCheckIn: Boolean(parsed.needCheckIn && options.length > 0),
       options,
       inviteGame,
@@ -468,7 +535,7 @@ Respond ONLY with JSON: {"move": "<exact SAN from legalMoves>", "comment": "<one
 }
 
 export function heuristicExtractMemories(messages) {
-  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
+  const lastUser = messageText([...messages].reverse().find((m) => m.role === 'user'))
   const extracted = []
 
   const nameMatch = lastUser.match(/\b(?:my name is|i am called|call me|this is)\s+([A-Z][a-zA-Z'-]{1,24})\b/i)
@@ -513,7 +580,7 @@ export async function extractStudentMemories({ messages, existingMemories = [], 
   const apiKey = getClefKey(env)
   if (!apiKey) return fallback
 
-  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
+  const lastUser = messageText([...messages].reverse().find((m) => m.role === 'user'))
   if (!lastUser.trim()) return []
 
   const existingSummary = existingMemories

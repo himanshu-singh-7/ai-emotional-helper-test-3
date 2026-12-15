@@ -6,8 +6,10 @@ import {
   logoutUser,
   syncSessionAction,
   type AuthUser,
+  type CanvasArtifact,
   type MemoryItem,
 } from '@/services/api.ts'
+import { MAX_ATTACHMENTS, type ChatAttachment } from '@/lib/files.ts'
 
 export type Mood =
   | 'calm'
@@ -32,6 +34,16 @@ export interface Preferences {
   reduceMotion: boolean
 }
 
+export interface MessageAttachmentMeta {
+  id: string
+  name: string
+  kind: 'image' | 'text'
+  mimeType: string
+  size: number
+  dataUrl?: string
+  pageCount?: number
+}
+
 export interface Message {
   id: string
   role: 'user' | 'assistant'
@@ -42,6 +54,8 @@ export interface Message {
   options?: string[]
   inviteGame?: GameId
   inviteBreathing?: boolean
+  attachments?: MessageAttachmentMeta[]
+  artifact?: CanvasArtifact | null
 }
 
 export interface ChatSession {
@@ -71,10 +85,14 @@ export interface AppState {
   gameStats: GameStats
   memories: MemoryItem[]
   draft: string
+  pendingAttachments: ChatAttachment[]
   typingFor: string | null
   isBreathing: boolean
   gamesOpen: boolean
   activeGame: GameId
+  canvasOpen: boolean
+  activeCanvasId: string | null
+  canvasExpanded: boolean
   isFocusMode: boolean
   settingsOpen: boolean
   sidebarOpen: boolean
@@ -86,15 +104,22 @@ export interface AppState {
   renameSession: (id: string, title: string) => void
   addMessage: (sessionId: string, message: Omit<Message, 'id' | 'at'> & { at?: number }) => string
   updateMessage: (sessionId: string, messageId: string, patch: Partial<Message>) => void
+  updateArtifact: (sessionId: string, artifactId: string, artifact: CanvasArtifact) => void
   setMood: (mood: Mood | null) => void
   setMoodFor: (sessionId: string, mood: Mood | null) => void
   setDraft: (draft: string) => void
+  addPendingAttachments: (items: ChatAttachment[]) => void
+  removePendingAttachment: (id: string) => void
+  clearPendingAttachments: () => void
   setTypingFor: (id: string | null) => void
   setPreferences: (prefs: Partial<Preferences>) => void
   toggleFocusMode: () => void
   setBreathing: (open: boolean) => void
   setGamesOpen: (open: boolean, game?: GameId) => void
   setActiveGame: (game: GameId) => void
+  openCanvas: (artifactId?: string | null) => void
+  closeCanvas: () => void
+  toggleCanvasExpanded: () => void
   recordGameWin: (game: GameId) => void
   setSettingsOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
@@ -175,10 +200,14 @@ export const useAppStore = create<AppState>()(
       gameStats: { chessWins: 0, rpsWins: 0, quizWins: 0 },
       memories: [],
       draft: '',
+      pendingAttachments: [],
       typingFor: null,
       isBreathing: false,
       gamesOpen: false,
       activeGame: 'chess',
+      canvasOpen: false,
+      activeCanvasId: null,
+      canvasExpanded: false,
       isFocusMode: false,
       settingsOpen: false,
       sidebarOpen: false,
@@ -197,6 +226,9 @@ export const useAppStore = create<AppState>()(
           ],
           activeId: fresh.id,
           draft: '',
+          pendingAttachments: [],
+          canvasOpen: false,
+          activeCanvasId: null,
           isFocusMode: false,
           sidebarOpen: false,
           lastError: null,
@@ -205,7 +237,15 @@ export const useAppStore = create<AppState>()(
       },
 
       selectSession: (id) =>
-        set({ activeId: id, isFocusMode: false, sidebarOpen: false, lastError: null }),
+        set({
+          activeId: id,
+          pendingAttachments: [],
+          canvasOpen: false,
+          activeCanvasId: null,
+          isFocusMode: false,
+          sidebarOpen: false,
+          lastError: null,
+        }),
 
       deleteSession: (id) => {
         const { deviceId } = get()
@@ -256,6 +296,20 @@ export const useAppStore = create<AppState>()(
           ),
         })),
 
+      updateArtifact: (sessionId, artifactId, artifact) =>
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === sessionId
+              ? {
+                  ...s,
+                  messages: s.messages.map((m) =>
+                    m.artifact?.id === artifactId ? { ...m, artifact } : m
+                  ),
+                }
+              : s
+          ),
+        })),
+
       setMood: (mood) =>
         set((state) => {
           if (!state.activeId) return {}
@@ -275,6 +329,18 @@ export const useAppStore = create<AppState>()(
 
       setDraft: (draft) => set({ draft }),
 
+      addPendingAttachments: (items) =>
+        set((state) => ({
+          pendingAttachments: [...state.pendingAttachments, ...items].slice(0, MAX_ATTACHMENTS),
+        })),
+
+      removePendingAttachment: (id) =>
+        set((state) => ({
+          pendingAttachments: state.pendingAttachments.filter((a) => a.id !== id),
+        })),
+
+      clearPendingAttachments: () => set({ pendingAttachments: [] }),
+
       setTypingFor: (id) => set({ typingFor: id }),
 
       setPreferences: (prefs) =>
@@ -291,6 +357,22 @@ export const useAppStore = create<AppState>()(
         })),
 
       setActiveGame: (game) => set({ activeGame: game }),
+
+      openCanvas: (artifactId) =>
+        set((state) => {
+          const active = state.sessions.find((s) => s.id === state.activeId)
+          const latestArtifact = [...(active?.messages ?? [])]
+            .reverse()
+            .find((m) => m.artifact)?.artifact
+          return {
+            canvasOpen: true,
+            activeCanvasId: artifactId ?? state.activeCanvasId ?? latestArtifact?.id ?? null,
+          }
+        }),
+
+      closeCanvas: () => set({ canvasOpen: false, canvasExpanded: false }),
+
+      toggleCanvasExpanded: () => set((state) => ({ canvasExpanded: !state.canvasExpanded })),
 
       recordGameWin: (game) => {
         const { deviceId } = get()
@@ -424,7 +506,20 @@ export const useAppStore = create<AppState>()(
       version: 4,
       partialize: (state) => ({
         deviceId: state.deviceId,
-        sessions: state.sessions.slice(0, 60),
+        sessions: state.sessions.slice(0, 60).map((s) => ({
+          ...s,
+          messages: s.messages.map((m) =>
+            m.attachments?.length
+              ? {
+                  ...m,
+                  attachments: m.attachments.map((a) => ({
+                    ...a,
+                    dataUrl: a.dataUrl && a.dataUrl.length <= 120_000 ? a.dataUrl : undefined,
+                  })),
+                }
+              : m
+          ),
+        })),
         activeId: state.activeId,
         prefs: state.prefs,
         gameStats: state.gameStats,

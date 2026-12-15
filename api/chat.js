@@ -3,6 +3,7 @@ import {
   DEFAULT_NVIDIA_MODEL,
   NVIDIA_BASE_URL,
   cleanModelReply,
+  extractCanvasArtifact,
   prepareChatPayload,
 } from '../shared/companion.js'
 import { extractStudentMemories, predictStudentState } from '../shared/clef.js'
@@ -42,10 +43,18 @@ export default async function handler(req, res) {
       getRecentCrossChatContext(process.env, ownerId, body.sessionId),
     ])
 
+    const clefMessages = Array.isArray(body?.attachments) && body.attachments.length > 0
+      ? rawMessages.map((m, idx) =>
+          idx === rawMessages.length - 1 && m?.role === 'user'
+            ? { ...m, attachments: body.attachments }
+            : m
+        )
+      : rawMessages
+
     const [prediction, extractedMemories] = await Promise.all([
-      predictStudentState({ messages: rawMessages, env: process.env }),
+      predictStudentState({ messages: clefMessages, env: process.env }),
       extractStudentMemories({
-        messages: rawMessages,
+        messages: clefMessages,
         existingMemories,
         env: process.env,
       }),
@@ -80,14 +89,15 @@ export default async function handler(req, res) {
       max_tokens: prepared.maxTokens,
       messages: [
         { role: 'system', content: prepared.systemPrompt },
-        ...prepared.messages,
+        ...prepared.modelMessages,
       ],
     })
 
-    const reply = cleanModelReply(
+    const rawReply = cleanModelReply(
       completion.choices?.[0]?.message?.content,
       prepared.severe
     )
+    const { reply, artifact } = extractCanvasArtifact(rawReply)
 
     if (!reply) {
       return res.status(502).json({ error: 'Empty reply' })
@@ -113,12 +123,14 @@ export default async function handler(req, res) {
         options: body.crisis ? [] : prediction.options,
         inviteGame: body.crisis ? 'none' : prediction.inviteGame,
         inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+        artifact: body.crisis ? null : artifact,
       },
       prediction,
     })
 
     return res.status(200).json({
       reply,
+      artifact: body.crisis ? null : artifact,
       mood: prediction.mood,
       angerScore: prediction.angerScore,
       approach: prediction.approach,

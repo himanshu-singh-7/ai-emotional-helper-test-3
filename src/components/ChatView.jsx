@@ -18,7 +18,7 @@ function TypingIndicator() {
       aria-live="polite"
     >
       <span className="text-[hsl(var(--accent))]/80">
-        <PresenceMark size={24} />
+        <PresenceMark size={24} alive />
       </span>
       <div className="flex items-center gap-2.5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--card))] px-3 py-1.5">
         <span className="flex items-center gap-1" aria-hidden="true">
@@ -98,6 +98,7 @@ export function ChatView() {
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
   const setGamesOpen = useAppStore((s) => s.setGamesOpen)
   const setBreathing = useAppStore((s) => s.setBreathing)
+  const openCanvas = useAppStore((s) => s.openCanvas)
   const { send } = useChat()
   const endRef = React.useRef(null)
   const hasMounted = React.useRef(false)
@@ -144,6 +145,7 @@ export function ChatView() {
                   onSelectOption={send}
                   onStartGame={(game) => setGamesOpen(true, game)}
                   onStartBreathing={() => setBreathing(true)}
+                  onOpenArtifact={(artifactId) => openCanvas(artifactId)}
                 />
               ))}
             </AnimatePresence>

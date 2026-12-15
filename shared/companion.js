@@ -156,6 +156,84 @@ function emojiLine(emojiPolicy, crisis) {
   return 'EMOJI POLICY: Plain text or at most 1 subtle, natural emoji only if it genuinely warms the message.'
 }
 
+function canvasLine(wantCanvas, hasAttachments) {
+  const fileTip = hasAttachments
+    ? 'ATTACHED FILES / IMAGES: The student attached file(s) or image(s). Read the full extracted text and/or visible screenshot carefully and refer directly to what is in them.'
+    : ''
+
+  if (wantCanvas === 'presentation') {
+    return `${fileTip}
+CANVAS MODE — PRESENTATION:
+The student wants a presentation / slide deck. Write 1–2 brief, warm friend-like sentences introducing the deck, then immediately output ONE valid JSON block inside <canvas type="presentation">...</canvas> (and NOTHING after the closing </canvas> tag):
+<canvas type="presentation">
+{
+  "title": "Clear Deck Title",
+  "subtitle": "Optional short subtitle or context",
+  "theme": "midnight",
+  "slides": [
+    {
+      "layout": "title",
+      "title": "Main Title",
+      "subtitle": "Subtitle or presenter angle",
+      "highlight": "One crisp takeaway",
+      "bullets": [],
+      "speakerNotes": "Natural 1-2 sentence talking note for presenting this slide"
+    },
+    {
+      "layout": "bullets",
+      "title": "Slide Heading",
+      "bullets": ["Short punchy point (max 14 words)", "Second point", "Third point"],
+      "highlight": "Key number or phrase (optional)",
+      "speakerNotes": "What to say out loud"
+    }
+  ]
+}
+</canvas>
+Rules for presentation JSON:
+- Generate 5 to 8 well-paced slides (layouts: "title", "bullets", "split", "quote", "summary").
+- Keep bullet points crisp (3-5 bullets max per slide, <= 16 words each—real slides, not walls of text).
+- Valid JSON only (no trailing commas, escape quotes properly).`
+  }
+
+  if (wantCanvas === 'quiz') {
+    return `${fileTip}
+CANVAS MODE — INTERACTIVE QUIZ:
+The student wants to make or take a study quiz. Write 1–2 encouraging, human sentences, then immediately output ONE valid JSON block inside <canvas type="quiz">...</canvas> (and NOTHING after the closing </canvas> tag):
+<canvas type="quiz">
+{
+  "title": "Quiz Title",
+  "topic": "Subject or source file",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "prompt": "Clear question stem?",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "correctIndex": 1,
+      "hint": "Gentle nudge without giving it away",
+      "explanation": "Short friendly explanation of why Option B is right"
+    },
+    {
+      "id": "q2",
+      "type": "short",
+      "prompt": "Short-answer recall question?",
+      "acceptableAnswers": ["primary keyword", "alternate answer"],
+      "hint": "Optional nudge",
+      "explanation": "Clear 1-2 sentence answer explanation"
+    }
+  ]
+}
+</canvas>
+Rules for quiz JSON:
+- Generate 5 to 8 thoughtful questions (mix of "mcq" with 4 options and optional 1-2 "short" recall questions).
+- Base questions directly on any attached notes/PDF/image if provided, otherwise on the topic requested.
+- Valid JSON only (no trailing commas, double quotes properly escaped).`
+  }
+
+  const optionalCanvasHint = `CANVAS CAPABILITY: Only if the student explicitly asks to build a presentation/slides or make/take a study quiz, you may output a <canvas type="presentation">{...}</canvas> or <canvas type="quiz">{...}</canvas> JSON artifact block so it opens automatically in the side Canvas. Otherwise just chat normally.`
+  return [fileTip, optionalCanvasHint].filter(Boolean).join('\n\n')
+}
+
 export function buildSystemPrompt({
   mood,
   angerScore,
@@ -166,6 +244,8 @@ export function buildSystemPrompt({
   masked,
   subtext,
   emojiPolicy,
+  wantCanvas,
+  hasAttachments,
   inviteGame,
   inviteBreathing,
   options,
@@ -185,6 +265,7 @@ export function buildSystemPrompt({
     moodLine(mood, angerScore),
     registerLine(safeRegister, Boolean(masked), subtext),
     emojiLine(safeEmojiPolicy, crisis),
+    !crisis ? canvasLine(wantCanvas || 'none', Boolean(hasAttachments)) : '',
   ].filter(Boolean)
 
   if (userName || (Array.isArray(memories) && memories.length > 0) || (Array.isArray(crossChatContext) && crossChatContext.length > 0)) {
@@ -249,11 +330,77 @@ Ask them to move away from the means and to contact a person or emergency servic
   return parts.join('\n\n')
 }
 
+function sanitizeAttachments(rawAttachments) {
+  if (!Array.isArray(rawAttachments)) return []
+  const cleaned = []
+  for (const item of rawAttachments.slice(0, 4)) {
+    if (!item || typeof item !== 'object') continue
+    const name = String(item.name || 'attachment').trim().slice(0, 120)
+    const mimeType = String(item.mimeType || '').trim().slice(0, 80)
+    if (
+      item.kind === 'image' &&
+      typeof item.dataUrl === 'string' &&
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(item.dataUrl) &&
+      item.dataUrl.length <= 2_200_000
+    ) {
+      cleaned.push({ kind: 'image', name, mimeType, dataUrl: item.dataUrl })
+    } else if (typeof item.text === 'string' && item.text.trim()) {
+      cleaned.push({
+        kind: 'text',
+        name,
+        mimeType: mimeType || 'text/plain',
+        text: item.text.trim().slice(0, 18000),
+      })
+    }
+  }
+  return cleaned
+}
+
+function buildModelMessages(messages, latestAttachments) {
+  const out = messages.map((m) => ({ role: m.role, content: m.content }))
+  if (!latestAttachments.length) return out
+
+  const lastUserIdx = [...out].reverse().findIndex((m) => m.role === 'user')
+  if (lastUserIdx === -1) return out
+  const targetIdx = out.length - 1 - lastUserIdx
+  const baseText = out[targetIdx].content || ''
+
+  const textAttachments = latestAttachments.filter((a) => a.kind === 'text')
+  const imageAttachments = latestAttachments.filter((a) => a.kind === 'image')
+
+  let combinedText = baseText
+  if (textAttachments.length > 0) {
+    const fileBlock = textAttachments
+      .map((a) => `<attached_file name="${a.name}" type="${a.mimeType}">\n${a.text}\n</attached_file>`)
+      .join('\n\n')
+    combinedText = combinedText ? `${combinedText}\n\n${fileBlock}` : fileBlock
+  }
+
+  if (imageAttachments.length > 0) {
+    const parts = []
+    if (combinedText) {
+      parts.push({ type: 'text', text: combinedText })
+    } else {
+      parts.push({ type: 'text', text: 'Please look at the attached image(s).' })
+    }
+    for (const img of imageAttachments) {
+      parts.push({ type: 'image_url', image_url: { url: img.dataUrl } })
+    }
+    out[targetIdx] = { role: 'user', content: parts }
+  } else {
+    out[targetIdx] = { role: 'user', content: combinedText }
+  }
+
+  return out
+}
+
 export function prepareChatPayload(body, prediction, memoryContext = {}) {
   const rawMessages = Array.isArray(body?.messages) ? body.messages : null
   if (!rawMessages || rawMessages.length === 0) {
     return { error: 'Invalid messages' }
   }
+
+  const latestAttachments = sanitizeAttachments(body?.attachments)
 
   const messages = rawMessages
     .filter(
@@ -261,7 +408,7 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
         m &&
         (m.role === 'user' || m.role === 'assistant') &&
         typeof m.content === 'string' &&
-        m.content.trim()
+        (m.content.trim().length > 0 || latestAttachments.length > 0)
     )
     .slice(-24)
     .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 4000) }))
@@ -276,6 +423,10 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
   const supportMode = safe(prediction?.approach ?? body.supportMode, SUPPORT_MODES, 'steady')
   const crisis = body.crisis === true
   const severe = crisis && body.severe === true
+  const wantCanvas =
+    !crisis && (prediction?.wantCanvas === 'presentation' || prediction?.wantCanvas === 'quiz')
+      ? prediction.wantCanvas
+      : 'none'
 
   const systemPrompt = buildSystemPrompt({
     mood,
@@ -287,9 +438,11 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
     masked: prediction?.masked,
     subtext: prediction?.subtext,
     emojiPolicy: crisis ? 'none' : prediction?.emojiPolicy,
-    inviteGame: crisis ? 'none' : prediction?.inviteGame,
+    wantCanvas,
+    hasAttachments: latestAttachments.length > 0,
+    inviteGame: crisis || wantCanvas !== 'none' ? 'none' : prediction?.inviteGame,
     inviteBreathing: crisis ? false : prediction?.inviteBreathing,
-    options: crisis ? [] : prediction?.options,
+    options: crisis || wantCanvas !== 'none' ? [] : prediction?.options,
     userName: memoryContext.userName,
     memories: memoryContext.memories,
     crossChatContext: memoryContext.crossChatContext,
@@ -299,17 +452,21 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
 
   const maxTokens = crisis
     ? 520
-    : messageLength === 'concise'
-      ? 220
-      : messageLength === 'detailed'
-        ? 720
-        : 420
+    : wantCanvas !== 'none'
+      ? 2800
+      : messageLength === 'concise'
+        ? 220
+        : messageLength === 'detailed'
+          ? 720
+          : 420
 
   return {
     systemPrompt,
     messages,
+    modelMessages: buildModelMessages(messages, latestAttachments),
+    wantCanvas,
     maxTokens,
-    temperature: crisis ? 0.35 : supportMode === 'honest' ? 0.55 : 0.65,
+    temperature: crisis ? 0.35 : wantCanvas !== 'none' ? 0.5 : supportMode === 'honest' ? 0.55 : 0.65,
     severe,
   }
 }
@@ -322,6 +479,113 @@ export function cleanModelReply(reply, severe) {
       '\n\nPlease reach a real person now: call or text 988 in the US or Canada, call 116 123 in the UK, or find a free line at findahelpline.com. If you might act tonight, call your local emergency number. I will stay here while you do.'
   }
   return text
+}
+
+export function extractCanvasArtifact(replyText) {
+  if (!replyText) return { reply: '', artifact: null }
+  const match = replyText.match(/<canvas\s+type=["'](presentation|quiz)["']\s*>([\s\S]*?)<\/canvas>/i)
+  if (!match) return { reply: replyText.trim(), artifact: null }
+
+  const kind = match[1].toLowerCase()
+  let rawJson = match[2].trim()
+  rawJson = rawJson.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+
+  let parsed = null
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch {
+    const objMatch = rawJson.match(/\{[\s\S]*\}/)
+    if (objMatch) {
+      try {
+        parsed = JSON.parse(objMatch[0])
+      } catch {
+        parsed = null
+      }
+    }
+  }
+
+  let artifact = null
+  if (parsed && typeof parsed === 'object') {
+    if (kind === 'presentation' && Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+      const slides = parsed.slides
+        .filter((s) => s && (s.title || (Array.isArray(s.bullets) && s.bullets.length)))
+        .slice(0, 14)
+        .map((s, idx) => ({
+          id: `slide-${idx + 1}`,
+          layout: ['title', 'bullets', 'split', 'quote', 'summary'].includes(s.layout)
+            ? s.layout
+            : idx === 0
+              ? 'title'
+              : 'bullets',
+          title: String(s.title || `Slide ${idx + 1}`).slice(0, 120),
+          subtitle: s.subtitle ? String(s.subtitle).slice(0, 180) : '',
+          highlight: s.highlight ? String(s.highlight).slice(0, 160) : '',
+          bullets: Array.isArray(s.bullets)
+            ? s.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 6)
+            : [],
+          speakerNotes: s.speakerNotes ? String(s.speakerNotes).slice(0, 500) : '',
+        }))
+
+      if (slides.length > 0) {
+        artifact = {
+          id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'presentation',
+          title: String(parsed.title || slides[0].title || 'Presentation').slice(0, 120),
+          subtitle: parsed.subtitle ? String(parsed.subtitle).slice(0, 180) : '',
+          theme: ['midnight', 'porcelain', 'lamp', 'sage'].includes(parsed.theme)
+            ? parsed.theme
+            : 'midnight',
+          slides,
+        }
+      }
+    } else if (kind === 'quiz' && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+      const questions = parsed.questions
+        .filter((q) => q && q.prompt)
+        .slice(0, 15)
+        .map((q, idx) => {
+          const isShort = q.type === 'short' || !Array.isArray(q.options) || q.options.length < 2
+          const options = !isShort
+            ? q.options.map((o) => String(o).trim()).filter(Boolean).slice(0, 5)
+            : []
+          const correctIndex =
+            !isShort && typeof q.correctIndex === 'number'
+              ? Math.max(0, Math.min(options.length - 1, q.correctIndex))
+              : 0
+          return {
+            id: String(q.id || `q${idx + 1}`),
+            type: isShort ? 'short' : 'mcq',
+            prompt: String(q.prompt).trim().slice(0, 400),
+            options,
+            correctIndex,
+            acceptableAnswers: Array.isArray(q.acceptableAnswers)
+              ? q.acceptableAnswers.map((a) => String(a).trim()).filter(Boolean).slice(0, 6)
+              : [],
+            hint: q.hint ? String(q.hint).trim().slice(0, 220) : '',
+            explanation: q.explanation ? String(q.explanation).trim().slice(0, 360) : '',
+          }
+        })
+
+      if (questions.length > 0) {
+        artifact = {
+          id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'quiz',
+          title: String(parsed.title || 'Practice Quiz').slice(0, 120),
+          topic: parsed.topic ? String(parsed.topic).slice(0, 120) : '',
+          questions,
+        }
+      }
+    }
+  }
+
+  let cleanReply = replyText.replace(match[0], '').trim()
+  if (!cleanReply && artifact) {
+    cleanReply =
+      artifact.type === 'presentation'
+        ? `Put together a ${artifact.slides.length}-slide deck for "${artifact.title}"—opened it in the canvas on the right.`
+        : `Set up a ${artifact.questions.length}-question quiz on "${artifact.title}"—opened it in the canvas on the right whenever you're ready.`
+  }
+
+  return { reply: cleanReply, artifact }
 }
 
 export function applyCrisisBackstop(reply, severe) {

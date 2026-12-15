@@ -1,9 +1,20 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { Copy, Check, Gamepad2, Wind } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  FileText,
+  Gamepad2,
+  ListChecks,
+  Presentation,
+  Wind,
+} from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { clockTime } from '@/lib/time.ts'
+import { formatFileSize } from '@/lib/files.ts'
+import { EASE_OUT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 function Inline({ text }) {
@@ -98,10 +109,13 @@ export function MessageBubble({
   onSelectOption,
   onStartGame,
   onStartBreathing,
+  onOpenArtifact,
 }) {
   const textSize = useAppStore((s) => s.prefs.textSize)
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
   const typingFor = useAppStore((s) => s.typingFor)
+  const activeCanvasId = useAppStore((s) => s.activeCanvasId)
+  const canvasOpen = useAppStore((s) => s.canvasOpen)
   const [copied, setCopied] = React.useState(false)
   const isUser = message.role === 'user'
 
@@ -136,6 +150,37 @@ export function MessageBubble({
             className="rounded-xl rounded-br-sm border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] px-4 py-2.5 leading-relaxed text-ink"
             style={{ fontSize }}
           >
+            {Array.isArray(message.attachments) && message.attachments.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {message.attachments.map((att) =>
+                  att.kind === 'image' && att.dataUrl ? (
+                    <div
+                      key={att.id || att.name}
+                      className="overflow-hidden rounded-lg border border-[hsl(var(--ink))]/10 bg-[hsl(var(--card))]"
+                    >
+                      <img
+                        src={att.dataUrl}
+                        alt={att.name}
+                        className="max-h-40 max-w-[220px] object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      key={att.id || att.name}
+                      className="inline-flex items-center gap-2 rounded-lg border border-[hsl(var(--ink))]/10 bg-[hsl(var(--card))] px-2.5 py-1.5 text-[0.75rem]"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.6} />
+                      <span className="max-w-[160px] truncate font-medium text-ink">{att.name}</span>
+                      {att.size ? (
+                        <span className="font-mono text-[0.6875rem] text-muted-ink">
+                          {formatFileSize(att.size)}
+                        </span>
+                      ) : null}
+                    </div>
+                  )
+                )}
+              </div>
+            )}
             <div className="message-prose">{message.content}</div>
           </div>
           <div className="mt-1.5 flex items-center justify-end gap-2 pr-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
@@ -191,8 +236,48 @@ export function MessageBubble({
           )}
         </div>
 
+        {message.artifact && !showTyping && (
+          <button
+            type="button"
+            onClick={() => onOpenArtifact?.(message.artifact.id)}
+            className={cn(
+              'mt-3 flex w-full max-w-md items-center gap-3 rounded-xl border p-3 text-left transition-colors duration-150',
+              canvasOpen && activeCanvasId === message.artifact.id
+                ? 'border-[hsl(var(--accent))]/50 bg-[hsl(var(--accent))]/[0.08]'
+                : 'border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] hover:border-[hsl(var(--ink))]/22 hover:bg-[hsl(var(--surface-2))]'
+            )}
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent))]/14 text-[hsl(var(--accent))]">
+              {message.artifact.type === 'presentation' ? (
+                <Presentation className="h-4 w-4" strokeWidth={1.65} />
+              ) : (
+                <ListChecks className="h-4 w-4" strokeWidth={1.65} />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[0.875rem] font-medium text-ink">
+                {message.artifact.title}
+              </p>
+              <p className="text-[0.75rem] text-soft">
+                {message.artifact.type === 'presentation'
+                  ? `Presentation · ${message.artifact.slides?.length || 0} slides`
+                  : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
+              </p>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-2 py-1 text-[0.75rem] font-medium text-ink">
+              <span>{canvasOpen && activeCanvasId === message.artifact.id ? 'Open' : 'View'}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+            </span>
+          </button>
+        )}
+
         {isLast && !showTyping && !typingFor && (
-          <div className="mt-3 space-y-2">
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: EASE_OUT }}
+            className="mt-3 space-y-2"
+          >
             {Array.isArray(message.options) && message.options.length > 0 && (
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggested choices">
                 {message.options.map((opt) => (
@@ -240,7 +325,7 @@ export function MessageBubble({
                 )}
               </div>
             )}
-          </div>
+          </motion.div>
         )}
 
         <div

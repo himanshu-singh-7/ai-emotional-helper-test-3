@@ -1,5 +1,6 @@
 import React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   Plus,
   Search,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useAppStore, sessionToMarkdown } from '@/store/useAppStore.ts'
 import { Brand, PresenceMark } from '@/components/Brand.jsx'
+import { EASE_DRAWER, EASE_OUT, POPOVER_MOTION, SPRING_SNAPPY } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 import { dayBucket, relativeTime } from '@/lib/time.ts'
 
@@ -83,7 +85,11 @@ function SessionRow({ session, active, onSelect }) {
           )}
         >
           {active && (
-            <span className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[hsl(var(--accent))]" />
+            <motion.span
+              layoutId="sidebar-active-indicator"
+              transition={SPRING_SNAPPY}
+              className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[hsl(var(--accent))]"
+            />
           )}
           <span className="block w-full truncate text-[0.8125rem] font-medium leading-snug">
             {session.title}
@@ -113,77 +119,91 @@ function SessionRow({ session, active, onSelect }) {
         </button>
       )}
 
-      {menuOpen && (
-        <>
-          <button
-            type="button"
-            className="fixed inset-0 z-30 cursor-default"
-            aria-label="Close chat menu"
-            onClick={() => setMenuOpen(false)}
-          />
-          <div className="absolute right-1 top-9 z-40 w-40 overflow-hidden rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--popover))] p-1 shadow-lift">
+      <AnimatePresence>
+        {menuOpen && (
+          <>
             <button
               type="button"
-              onClick={() => {
-                setValue(session.title)
-                setEditing(true)
-                setMenuOpen(false)
-              }}
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
+              className="fixed inset-0 z-30 cursor-default"
+              aria-label="Close chat menu"
+              onClick={() => setMenuOpen(false)}
+            />
+            <motion.div
+              {...POPOVER_MOTION}
+              style={{ transformOrigin: 'top right' }}
+              className="absolute right-1 top-9 z-40 w-40 overflow-hidden rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--popover))] p-1 shadow-lift"
             >
-              <Pencil className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-              <span>Rename</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                downloadSession(session)
-                setMenuOpen(false)
-              }}
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
-            >
-              <Download className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-              <span>Export</span>
-            </button>
-            <div className="my-1 h-px bg-[hsl(var(--ink))]/[0.08]" />
-            <button
-              type="button"
-              onClick={() => {
-                setConfirming(true)
-                setMenuOpen(false)
-              }}
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-[hsl(var(--danger))] transition-colors duration-150 hover:bg-[hsl(var(--danger))]/10"
-            >
-              <Trash2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-              <span>Delete</span>
-            </button>
-          </div>
-        </>
-      )}
+              <button
+                type="button"
+                onClick={() => {
+                  setValue(session.title)
+                  setEditing(true)
+                  setMenuOpen(false)
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
+              >
+                <Pencil className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>Rename</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadSession(session)
+                  setMenuOpen(false)
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
+              >
+                <Download className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>Export</span>
+              </button>
+              <div className="my-1 h-px bg-[hsl(var(--ink))]/[0.08]" />
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirming(true)
+                  setMenuOpen(false)
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-[hsl(var(--danger))] transition-colors duration-150 hover:bg-[hsl(var(--danger))]/10"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>Delete</span>
+              </button>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
-      {confirming && (
-        <div className="my-1.5 rounded-lg border border-[hsl(var(--danger))]/25 bg-[hsl(var(--danger))]/[0.06] p-3">
-          <p className="text-[0.75rem] leading-snug text-soft">
-            Delete “{session.title}”? This cannot be undone.
-          </p>
-          <div className="mt-2.5 flex gap-2">
-            <button
-              type="button"
-              onClick={() => deleteSession(session.id)}
-              className="h-7 rounded-md bg-[hsl(var(--danger))] px-2.5 text-[0.75rem] font-medium text-white"
-            >
-              Delete
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="h-7 rounded-md px-2.5 text-[0.75rem] text-soft hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
-            >
-              Keep
-            </button>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {confirming && (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.16, ease: EASE_OUT }}
+            className="my-1.5 rounded-lg border border-[hsl(var(--danger))]/25 bg-[hsl(var(--danger))]/[0.06] p-3"
+          >
+            <p className="text-[0.75rem] leading-snug text-soft">
+              Delete “{session.title}”? This cannot be undone.
+            </p>
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => deleteSession(session.id)}
+                className="press-scale h-7 rounded-md bg-[hsl(var(--danger))] px-2.5 text-[0.75rem] font-medium text-white"
+              >
+                Delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirming(false)}
+                className="h-7 rounded-md px-2.5 text-[0.75rem] text-soft hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
+              >
+                Keep
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -396,16 +416,36 @@ export function MobileSidebar({ onGoLanding }) {
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 fade-in md:hidden" />
-        <Dialog.Content className="overlay-scroll fixed inset-y-0 left-0 z-50 w-[86vw] max-w-[304px] border-r border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--background))] shadow-lift outline-none md:hidden">
-          <Dialog.Title className="sr-only">Chat history</Dialog.Title>
-          <Dialog.Description className="sr-only">
-            Pick a past chat or start a new one.
-          </Dialog.Description>
-          <SidebarBody onClose={() => setOpen(false)} onGoLanding={onGoLanding} />
-        </Dialog.Content>
-      </Dialog.Portal>
+      <AnimatePresence>
+        {open && (
+          <Dialog.Portal forceMount>
+            <Dialog.Overlay asChild forceMount>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+                className="fixed inset-0 z-50 bg-black/50 md:hidden"
+              />
+            </Dialog.Overlay>
+            <Dialog.Content asChild forceMount>
+              <motion.div
+                initial={{ x: '-100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '-100%' }}
+                transition={{ duration: 0.28, ease: EASE_DRAWER }}
+                className="overlay-scroll fixed inset-y-0 left-0 z-50 w-[86vw] max-w-[304px] border-r border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--background))] shadow-lift outline-none md:hidden"
+              >
+                <Dialog.Title className="sr-only">Chat history</Dialog.Title>
+                <Dialog.Description className="sr-only">
+                  Pick a past chat or start a new one.
+                </Dialog.Description>
+                <SidebarBody onClose={() => setOpen(false)} onGoLanding={onGoLanding} />
+              </motion.div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
     </Dialog.Root>
   )
 }

@@ -1,6 +1,16 @@
 import React from 'react'
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from 'framer-motion'
 import { ArrowUp, ArrowUpRight, Wind, SlidersHorizontal, Gamepad2 } from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
+import { EASE_OUT, SPRING_GENTLE, SPRING_SNAPPY, SPRING_TILT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 const SAMPLE_THREADS = [
@@ -59,56 +69,65 @@ const SAMPLE_THREADS = [
   },
 ]
 
-function TiltFrame({ children, className, disabled = false }) {
-  const ref = React.useRef(null)
-  const [tilt, setTilt] = React.useState({ rx: 4, ry: -2 })
+export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
+  const thread = SAMPLE_THREADS[0]
+  const containerRef = React.useRef(null)
+  const osReduce = useReducedMotion()
+  const disabled = reduceMotion || osReduce
+
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ['start end', 'center center'],
+  })
+
+  const scrollRx = useTransform(scrollYProgress, [0, 1], [8, 0])
+  const scrollScale = useTransform(scrollYProgress, [0, 1], [0.97, 1])
+
+  const pointerRx = useMotionValue(0)
+  const pointerRy = useMotionValue(0)
+  const smoothRx = useSpring(pointerRx, SPRING_TILT)
+  const smoothRy = useSpring(pointerRy, SPRING_TILT)
+  const combinedRx = useTransform([scrollRx, smoothRx], ([s, p]) => s + p)
 
   const handleMove = (e) => {
     if (disabled) return
-    const rect = ref.current?.getBoundingClientRect()
+    const rect = containerRef.current?.getBoundingClientRect()
     if (!rect) return
-    const x = (e.clientX - rect.left) / rect.width - 0.5
-    const y = (e.clientY - rect.top) / rect.height - 0.5
-    setTilt({
-      rx: Math.max(-5, Math.min(5, -y * 7 + 2)),
-      ry: Math.max(-6, Math.min(6, x * 8)),
-    })
+    const nx = (e.clientX - rect.left) / rect.width - 0.5
+    const ny = (e.clientY - rect.top) / rect.height - 0.5
+    pointerRx.set(Math.max(-4, Math.min(4, -ny * 6)))
+    pointerRy.set(Math.max(-5, Math.min(5, nx * 7)))
   }
 
-  const reset = () => setTilt({ rx: 4, ry: -2 })
+  const reset = () => {
+    pointerRx.set(0)
+    pointerRy.set(0)
+  }
 
   return (
     <div
-      ref={ref}
+      ref={containerRef}
       onMouseMove={handleMove}
       onMouseLeave={reset}
-      className={cn('[perspective:1400px]', className)}
+      className="w-full [perspective:1400px]"
     >
-      <div
-        className="transition-transform duration-300 ease-out will-change-transform"
-        style={{
-          transform: disabled
-            ? 'none'
-            : `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-          transformStyle: 'preserve-3d',
-        }}
+      <motion.div
+        style={
+          disabled
+            ? undefined
+            : {
+                rotateX: combinedRx,
+                rotateY: smoothRy,
+                scale: scrollScale,
+                transformStyle: 'preserve-3d',
+              }
+        }
+        className="overflow-hidden rounded-2xl border border-white/[0.11] bg-[#101520] shadow-[0_32px_80px_-20px_rgba(0,0,0,0.75)] will-change-transform"
       >
-        {children}
-      </div>
-    </div>
-  )
-}
-
-export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
-  const thread = SAMPLE_THREADS[0]
-
-  return (
-    <TiltFrame disabled={reduceMotion} className="w-full">
-      <div className="overflow-hidden rounded-2xl border border-white/[0.1] bg-[#101520] shadow-[0_32px_80px_-20px_rgba(0,0,0,0.75)]">
         {/* Window chrome */}
         <div className="flex h-12 items-center justify-between border-b border-white/[0.08] bg-[#0d111a] px-4">
           <div className="flex items-center gap-2.5">
-            <PresenceMark size={20} className="text-[#6ba8ea]" />
+            <PresenceMark size={20} className="text-[#6ba8ea]" alive={!disabled} />
             <span className="text-[0.8125rem] font-medium text-[#eef2f7]">Ocita</span>
             <span className="hidden text-[0.75rem] text-[#7c879b] sm:inline">·</span>
             <span className="hidden text-[0.75rem] text-[#98a3b8] sm:inline">
@@ -124,14 +143,15 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
               />
               <span>{thread.mood}</span>
             </span>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => onOpenChat(thread.starterDraft)}
               className="inline-flex h-7 items-center gap-1 rounded-md bg-[#6ba8ea] px-2.5 text-[0.75rem] font-medium text-[#08101c] transition-opacity duration-150 hover:opacity-90"
             >
               <span>Try live</span>
               <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -171,16 +191,26 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
           <div className="flex flex-col justify-between bg-[#101520] p-4 sm:p-6">
             <div className="space-y-5">
               {/* Student message */}
-              <div className="flex justify-end">
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.16, ease: EASE_OUT }}
+                className="flex justify-end"
+              >
                 <div className="max-w-[85%] rounded-xl rounded-br-sm border border-white/[0.08] bg-[#182030] px-4 py-2.5 text-[0.875rem] leading-relaxed text-[#eef2f7]">
                   {thread.student}
                 </div>
-              </div>
+              </motion.div>
 
               {/* Ocita reply */}
-              <div className="flex gap-3">
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: 0.3, ease: EASE_OUT }}
+                className="flex gap-3"
+              >
                 <span className="mt-0.5 shrink-0 text-[#6ba8ea]">
-                  <PresenceMark size={24} />
+                  <PresenceMark size={24} animateOnMount />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex items-center gap-2">
@@ -192,28 +222,35 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                   <p className="text-[0.875rem] leading-[1.68] text-[#d6dfec]">
                     {thread.ocita}
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: 0.42, ease: EASE_OUT }}
+                    className="mt-3 flex flex-wrap gap-2"
+                  >
                     {thread.options.map((opt) => (
-                      <button
+                      <motion.button
                         key={opt}
                         type="button"
+                        whileTap={{ scale: 0.97 }}
                         onClick={() => onOpenChat(opt)}
                         className="rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#d6dfec] transition-colors duration-150 hover:border-white/25 hover:text-white"
                       >
                         {opt}
-                      </button>
+                      </motion.button>
                     ))}
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => onOpenChat('Can we do a 1-minute breathing reset?')}
                       className="inline-flex items-center gap-1.5 rounded-md border border-[#6ba8ea]/30 bg-[#6ba8ea]/10 px-3 py-1.5 text-[0.75rem] font-medium text-[#eef2f7] transition-colors duration-150 hover:bg-[#6ba8ea]/20"
                     >
                       <Wind className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
                       <span>1-min breathing pause</span>
-                    </button>
-                  </div>
+                    </motion.button>
+                  </motion.div>
                 </div>
-              </div>
+              </motion.div>
             </div>
 
             {/* Interactive composer bar */}
@@ -221,23 +258,24 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
               <button
                 type="button"
                 onClick={() => onOpenChat('')}
-                className="flex-1 text-left text-[0.8125rem] text-[#7c879b] hover:text-[#b4bfd2]"
+                className="flex-1 text-left text-[0.8125rem] text-[#7c879b] transition-colors duration-150 hover:text-[#b4bfd2]"
               >
                 Write what is on your mind…
               </button>
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.95 }}
                 onClick={() => onOpenChat(thread.starterDraft)}
                 aria-label="Open composer in Ocita"
                 className="flex h-7 w-7 items-center justify-center rounded-md bg-[#6ba8ea] text-[#08101c]"
               >
                 <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </button>
+              </motion.button>
             </div>
           </div>
         </div>
-      </div>
-    </TiltFrame>
+      </motion.div>
+    </div>
   )
 }
 
@@ -256,13 +294,21 @@ export function InteractiveChatShowcase({ onOpenChat }) {
               type="button"
               onClick={() => setActiveId(item.id)}
               className={cn(
-                'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors duration-150 lg:w-full',
+                'relative flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors duration-150 lg:w-full',
                 isSelected
-                  ? 'border-[#6ba8ea]/45 bg-[#131926] text-[#eef2f7]'
+                  ? 'border-[#6ba8ea]/40 text-[#eef2f7]'
                   : 'border-white/[0.08] bg-[#0e121b] text-[#98a3b8] hover:border-white/20 hover:text-[#eef2f7]'
               )}
             >
-              <div>
+              {isSelected && (
+                <motion.span
+                  layoutId="showcase-active-tab"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-lg bg-[#131926]"
+                  aria-hidden="true"
+                />
+              )}
+              <div className="relative z-10">
                 <p className="text-[0.875rem] font-medium">{item.label}</p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[0.75rem] text-[#7c879b]">
                   <span
@@ -272,7 +318,7 @@ export function InteractiveChatShowcase({ onOpenChat }) {
                   <span>{item.mood}</span>
                 </p>
               </div>
-              <span className="font-mono text-[0.75rem] tabular-nums text-[#6d788c]">
+              <span className="relative z-10 font-mono text-[0.75rem] tabular-nums text-[#6d788c]">
                 {item.time}
               </span>
             </button>
@@ -282,78 +328,96 @@ export function InteractiveChatShowcase({ onOpenChat }) {
 
       {/* 3D depth card stack */}
       <div className="relative [perspective:1200px]">
-        <div
+        <motion.div
+          animate={{ y: 0, rotateX: 1.5 }}
+          transition={SPRING_GENTLE}
           className="pointer-events-none absolute -inset-x-3 -bottom-3 top-3 hidden rounded-2xl border border-white/[0.05] bg-[#0d111a] sm:block"
           style={{ transform: 'translateZ(-24px)' }}
           aria-hidden="true"
         />
-        <div className="relative rounded-2xl border border-white/[0.1] bg-[#111622] p-5 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.65)] sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-            <div className="flex items-center gap-2.5">
-              <PresenceMark size={22} className="text-[#6ba8ea]" />
-              <span className="text-[0.875rem] font-medium text-[#eef2f7]">{active.label}</span>
-            </div>
-            <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#161d2c] px-2.5 py-1 text-[0.75rem] text-[#b4bfd2]">
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: `hsl(${active.moodColor})` }}
-              />
-              <span>Tone: {active.mood}</span>
-            </span>
-          </div>
 
-          <div className="mt-5 space-y-5">
-            <div className="flex justify-end">
-              <div className="max-w-[85%] rounded-xl rounded-br-sm border border-white/[0.08] bg-[#182030] px-4 py-3 text-[0.9375rem] leading-relaxed text-[#eef2f7]">
-                {active.student}
+        <div className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#111622] p-5 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.65)] sm:p-7">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={active.id}
+              initial={{ opacity: 0, y: 8, scale: 0.988, filter: 'blur(2px)' }}
+              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -6, scale: 0.992, filter: 'blur(2px)' }}
+              transition={{ duration: 0.24, ease: EASE_OUT }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <PresenceMark size={22} className="text-[#6ba8ea]" />
+                  <span className="text-[0.875rem] font-medium text-[#eef2f7]">
+                    {active.label}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#161d2c] px-2.5 py-1 text-[0.75rem] text-[#b4bfd2]">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: `hsl(${active.moodColor})` }}
+                  />
+                  <span>Tone: {active.mood}</span>
+                </span>
               </div>
-            </div>
 
-            <div className="flex gap-3">
-              <span className="mt-0.5 shrink-0 text-[#6ba8ea]">
-                <PresenceMark size={24} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[0.9375rem] leading-[1.72] text-[#d6dfec]">{active.ocita}</p>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {active.options.map((opt) => (
-                    <span
-                      key={opt}
-                      className="rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#c2cde0]"
-                    >
-                      {opt}
-                    </span>
-                  ))}
-                  {active.inviteGame && (
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#6ba8ea]/30 bg-[#6ba8ea]/10 px-3 py-1.5 text-[0.75rem] text-[#eef2f7]">
-                      <Gamepad2 className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
-                      <span>Play Chess</span>
-                    </span>
-                  )}
-                  {active.inviteBreathing && (
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#d6dfec]">
-                      <Wind className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
-                      <span>Breathing reset</span>
-                    </span>
-                  )}
+              <div className="mt-5 space-y-5">
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] rounded-xl rounded-br-sm border border-white/[0.08] bg-[#182030] px-4 py-3 text-[0.9375rem] leading-relaxed text-[#eef2f7]">
+                    {active.student}
+                  </div>
+                </div>
+
+                <div className="flex gap-3">
+                  <span className="mt-0.5 shrink-0 text-[#6ba8ea]">
+                    <PresenceMark size={24} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[0.9375rem] leading-[1.72] text-[#d6dfec]">
+                      {active.ocita}
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      {active.options.map((opt) => (
+                        <span
+                          key={opt}
+                          className="rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#c2cde0]"
+                        >
+                          {opt}
+                        </span>
+                      ))}
+                      {active.inviteGame && (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#6ba8ea]/30 bg-[#6ba8ea]/10 px-3 py-1.5 text-[0.75rem] text-[#eef2f7]">
+                          <Gamepad2 className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
+                          <span>Play Chess</span>
+                        </span>
+                      )}
+                      {active.inviteBreathing && (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#d6dfec]">
+                          <Wind className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
+                          <span>Breathing reset</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <div className="mt-6 flex items-center justify-between border-t border-white/[0.08] pt-4">
-            <p className="text-[0.75rem] text-[#8490a6]">
-              Notice · Normalise · One small invitation
-            </p>
-            <button
-              type="button"
-              onClick={() => onOpenChat(active.starterDraft)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#eef2f7] px-3 text-[0.75rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
-            >
-              <span>Try this prompt</span>
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
-          </div>
+              <div className="mt-6 flex items-center justify-between border-t border-white/[0.08] pt-4">
+                <p className="text-[0.75rem] text-[#8490a6]">
+                  Notice · Normalise · One small invitation
+                </p>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => onOpenChat(active.starterDraft)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#eef2f7] px-3 text-[0.75rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
+                >
+                  <span>Try this prompt</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </motion.button>
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </div>

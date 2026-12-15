@@ -1,7 +1,9 @@
 import React from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { MOODS } from '@/hooks/useEmotionTheme.ts'
 import { MoodIcon } from '@/components/MoodIcon.jsx'
+import { EASE_OUT, SPRING_SNAPPY } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 export function MoodCheckIn({ variant = 'full' }) {
@@ -28,36 +30,53 @@ export function MoodCheckIn({ variant = 'full' }) {
         {MOODS.map((mood) => {
           const selected = current === mood.value
           return (
-            <button
+            <motion.button
               key={mood.value}
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => setMood(selected ? null : mood.value)}
               aria-pressed={selected}
               className={cn(
-                'inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-[0.8125rem] transition-colors duration-150',
+                'relative inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-[0.8125rem] transition-colors duration-150',
                 selected
-                  ? 'border-[hsl(var(--accent))]/50 bg-[hsl(var(--accent))]/[0.12] text-ink'
+                  ? 'border-[hsl(var(--accent))]/50 text-ink'
                   : 'border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))] text-soft hover:border-[hsl(var(--ink))]/20 hover:text-ink'
               )}
             >
+              {selected && (
+                <motion.span
+                  layoutId="mood-selected-bg"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-md bg-[hsl(var(--accent))]/[0.12]"
+                  aria-hidden="true"
+                />
+              )}
               <MoodIcon
                 name={mood.icon}
                 className={cn(
-                  'h-3.5 w-3.5 shrink-0',
+                  'relative z-10 h-3.5 w-3.5 shrink-0',
                   selected ? 'text-[hsl(var(--accent))]' : 'text-muted-ink'
                 )}
               />
-              <span>{mood.label}</span>
-            </button>
+              <span className="relative z-10">{mood.label}</span>
+            </motion.button>
           )
         })}
       </div>
 
-      {current && (
-        <p className="mt-2 text-[0.75rem] text-soft">
-          Noted — replies and pacing will stay at that level
-        </p>
-      )}
+      <AnimatePresence>
+        {current && (
+          <motion.p
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_OUT }}
+            className="mt-2 text-[0.75rem] text-soft"
+          >
+            Noted — replies and pacing will stay at that level
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

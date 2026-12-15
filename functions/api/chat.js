@@ -2,6 +2,7 @@ import {
   DEFAULT_NVIDIA_MODEL,
   NVIDIA_BASE_URL,
   cleanModelReply,
+  extractCanvasArtifact,
   prepareChatPayload,
 } from '../../shared/companion.js'
 import { extractStudentMemories, predictStudentState } from '../../shared/clef.js'
@@ -36,10 +37,18 @@ export async function onRequestPost(context) {
       getRecentCrossChatContext(context.env, ownerId, body.sessionId),
     ])
 
+    const clefMessages = Array.isArray(body?.attachments) && body.attachments.length > 0
+      ? rawMessages.map((m, idx) =>
+          idx === rawMessages.length - 1 && m?.role === 'user'
+            ? { ...m, attachments: body.attachments }
+            : m
+        )
+      : rawMessages
+
     const [prediction, extractedMemories] = await Promise.all([
-      predictStudentState({ messages: rawMessages, env: context.env }),
+      predictStudentState({ messages: clefMessages, env: context.env }),
       extractStudentMemories({
-        messages: rawMessages,
+        messages: clefMessages,
         existingMemories,
         env: context.env,
       }),
@@ -74,7 +83,7 @@ export async function onRequestPost(context) {
         max_tokens: prepared.maxTokens,
         messages: [
           { role: 'system', content: prepared.systemPrompt },
-          ...prepared.messages,
+          ...prepared.modelMessages,
         ],
       }),
     })
@@ -86,7 +95,8 @@ export async function onRequestPost(context) {
     }
 
     const data = await res.json()
-    const reply = cleanModelReply(data.choices?.[0]?.message?.content, prepared.severe)
+    const rawReply = cleanModelReply(data.choices?.[0]?.message?.content, prepared.severe)
+    const { reply, artifact } = extractCanvasArtifact(rawReply)
     if (!reply) return json({ error: 'Empty reply' }, 502)
 
     const lastUserMsg = [...prepared.messages].reverse().find((m) => m.role === 'user')
@@ -108,6 +118,7 @@ export async function onRequestPost(context) {
         options: body.crisis ? [] : prediction.options,
         inviteGame: body.crisis ? 'none' : prediction.inviteGame,
         inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+        artifact: body.crisis ? null : artifact,
       },
       prediction,
     })
@@ -115,6 +126,7 @@ export async function onRequestPost(context) {
     return json(
       {
         reply,
+        artifact: body.crisis ? null : artifact,
         mood: prediction.mood,
         angerScore: prediction.angerScore,
         approach: prediction.approach,

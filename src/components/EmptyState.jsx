@@ -4,6 +4,7 @@ import { ArrowUpRight, Lock, LogIn } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { dayPart } from '@/lib/time.ts'
 import { MoodCheckIn } from '@/components/MoodCheckIn.jsx'
+import { EASE_OUT } from '@/lib/motion.ts'
 
 const COPY = {
   'late night': {
@@ -57,7 +58,7 @@ export function EmptyState() {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.35, ease: EASE_OUT }}
       >
         <h2 className="max-w-[22ch] text-balance font-serif text-[2.25rem] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[3rem]">
           {knownName ? `${copy.lead}, ${knownName}.` : `${copy.lead}.`}{' '}
@@ -79,10 +80,14 @@ export function EmptyState() {
           Start with a prompt
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {STARTERS.map((starter) => (
-            <button
+          {STARTERS.map((starter, idx) => (
+            <motion.button
               key={starter}
               type="button"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, delay: 0.06 + idx * 0.045, ease: EASE_OUT }}
+              whileTap={{ scale: 0.985 }}
               onClick={() => pick(starter)}
               className="group flex items-center justify-between gap-3 rounded-lg border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))] px-3.5 py-2.5 text-left text-[0.8125rem] text-soft transition-colors duration-150 hover:border-[hsl(var(--ink))]/20 hover:bg-[hsl(var(--surface-2))] hover:text-ink"
             >
@@ -91,7 +96,7 @@ export function EmptyState() {
                 className="h-4 w-4 shrink-0 text-muted-ink transition-colors duration-150 group-hover:text-ink"
                 strokeWidth={1.5}
               />
-            </button>
+            </motion.button>
           ))}
         </div>
       </motion.div>

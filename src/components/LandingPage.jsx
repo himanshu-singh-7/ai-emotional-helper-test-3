@@ -1,21 +1,106 @@
 import React from 'react'
-import { motion } from 'framer-motion'
+import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
 import { ArrowRight, ArrowUpRight, LifeBuoy, Phone, ShieldCheck, SlidersHorizontal, Wind } from 'lucide-react'
 import { Brand, PresenceMark } from '@/components/Brand.jsx'
 import { HeroAppPreview, InteractiveChatShowcase } from '@/components/LandingChatPreview.jsx'
 import { useAppStore } from '@/store/useAppStore.ts'
+import { EASE_OUT, SPRING_TILT, VIEWPORT_REVEAL } from '@/lib/motion.ts'
+
+const HOW_PILLARS = [
+  {
+    Icon: SlidersHorizontal,
+    title: 'Paced to your mood',
+    copy: 'Choose Slow, Steady, or Quick pacing, switch reply length to Brief, or turn on Focus mode to hide sidebar history and older turns.',
+  },
+  {
+    Icon: Wind,
+    title: '4-7-8 breathing & 5-4-3-2-1 grounding',
+    copy: 'Open a calm breath reset or sensory grounding walkthrough anytime from the header or straight from a reply.',
+  },
+  {
+    Icon: ShieldCheck,
+    title: 'Memory you can inspect or erase',
+    copy: 'Start as a guest in your browser, or sign in so Ocita remembers your name and courses across chats—and delete individual notes anytime.',
+  },
+]
+
+function LanternObject({ disabled }) {
+  const ref = React.useRef(null)
+  const rx = useMotionValue(0)
+  const ry = useMotionValue(0)
+  const smoothRx = useSpring(rx, SPRING_TILT)
+  const smoothRy = useSpring(ry, SPRING_TILT)
+
+  const handleMove = (e) => {
+    if (disabled) return
+    const rect = ref.current?.getBoundingClientRect()
+    if (!rect) return
+    const nx = (e.clientX - rect.left) / rect.width - 0.5
+    const ny = (e.clientY - rect.top) / rect.height - 0.5
+    rx.set(Math.max(-6, Math.min(6, -ny * 10)))
+    ry.set(Math.max(-6, Math.min(6, nx * 10)))
+  }
+
+  const reset = () => {
+    rx.set(0)
+    ry.set(0)
+  }
+
+  return (
+    <motion.div
+      ref={ref}
+      onMouseMove={handleMove}
+      onMouseLeave={reset}
+      initial={{ opacity: 0, y: 12, scale: 0.96 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={VIEWPORT_REVEAL}
+      transition={{ duration: 0.45, ease: EASE_OUT }}
+      className="relative mx-auto w-full max-w-[380px] [perspective:900px] lg:max-w-none"
+    >
+      <motion.div
+        style={
+          disabled
+            ? undefined
+            : {
+                rotateX: smoothRx,
+                rotateY: smoothRy,
+                transformStyle: 'preserve-3d',
+              }
+        }
+      >
+        <img
+          src="/assets/calm-lantern.jpg"
+          alt="3D frosted glass bedside lantern beside two smooth river stones"
+          width={1024}
+          height={1024}
+          className="aspect-square w-full object-contain"
+          style={{
+            maskImage: 'radial-gradient(closest-side, #000 72%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(closest-side, #000 72%, transparent 100%)',
+          }}
+        />
+      </motion.div>
+    </motion.div>
+  )
+}
 
 export function LandingPage({ onEnterChat, onOpenAuth }) {
   const user = useAppStore((s) => s.user)
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
+  const osReduce = useReducedMotion()
+  const motionDisabled = reduceMotion || osReduce
+
+  const { scrollYProgress } = useScroll()
+  const progressScale = useSpring(scrollYProgress, { stiffness: 160, damping: 28, restDelta: 0.001 })
+  const heroBgY = useTransform(scrollYProgress, [0, 0.35], [0, 44])
 
   return (
     <div className="min-h-screen bg-[#0b0e14] text-[#eef2f7] selection:bg-[#6ba8ea]/25">
-      {/* Top navigation */}
-      <header className="relative z-30 border-b border-white/[0.08] bg-[#0b0e14]/90">
+      {/* Top navigation + razor-thin scroll hairline */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0e14]/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
           <a href="#top" className="focus-visible:outline-none">
-            <Brand />
+            <Brand animateMark={!motionDisabled} />
           </a>
 
           <nav className="hidden items-center gap-7 text-[0.8125rem] text-[#9aa5b8] md:flex" aria-label="Primary">
@@ -40,24 +125,30 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                 Log in
               </button>
             )}
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => onEnterChat('')}
-              className="press-scale inline-flex h-9 items-center gap-1.5 rounded-md bg-[#eef2f7] px-3.5 text-[0.8125rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#eef2f7] px-3.5 text-[0.8125rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
             >
               <span>{user ? 'Open Ocita' : 'Start talking'}</span>
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
+            </motion.button>
           </div>
         </div>
+        <motion.div
+          className="h-[1.5px] w-full origin-left bg-[#6ba8ea]/70"
+          style={{ scaleX: motionDisabled ? 0 : progressScale }}
+          aria-hidden="true"
+        />
       </header>
 
       <main id="top">
         {/* Hero with 3D diorama scene + real coded product rising from below */}
         <section className="relative overflow-hidden border-b border-white/[0.08]">
-          {/* 3D study room image aligned right, masked cleanly into #0b0e14 */}
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-[560px] lg:h-[640px]"
+          <motion.div
+            style={motionDisabled ? undefined : { y: heroBgY }}
+            className="pointer-events-none absolute inset-x-0 top-0 h-[580px] lg:h-[660px]"
             aria-hidden="true"
           >
             <img
@@ -82,13 +173,13 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   'linear-gradient(180deg, rgba(11,14,20,0.2) 0%, rgba(11,14,20,0.05) 55%, #0b0e14 96%)',
               }}
             />
-          </div>
+          </motion.div>
 
           <div className="relative z-10 mx-auto max-w-6xl px-5 pb-16 pt-16 md:px-8 md:pt-24 lg:pb-24">
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              initial={motionDisabled ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.45, ease: EASE_OUT }}
               className="max-w-xl"
             >
               <h1 className="font-serif text-[2.5rem] font-normal leading-[1.04] tracking-[-0.025em] text-[#eef2f7] sm:text-[3.5rem] lg:text-[4rem]">
@@ -100,14 +191,15 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.97 }}
                   onClick={() => onEnterChat('')}
-                  className="press-scale inline-flex h-11 items-center gap-2 rounded-md bg-[#eef2f7] px-5 text-[0.875rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
+                  className="inline-flex h-11 items-center gap-2 rounded-md bg-[#eef2f7] px-5 text-[0.875rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
                 >
                   <span>Start talking</span>
                   <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
-                </button>
+                </motion.button>
                 <a
                   href="#chats"
                   className="inline-flex h-11 items-center rounded-md border border-white/[0.14] bg-[#101520]/80 px-5 text-[0.875rem] font-medium text-[#eef2f7] transition-colors duration-150 hover:border-white/30 hover:bg-[#151c2b]"
@@ -119,13 +211,13 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
 
             {/* Real coded Ocita UI rising over the lower scene */}
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+              initial={motionDisabled ? false : { opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.48, delay: 0.08, ease: EASE_OUT }}
               className="mt-14 lg:mt-20"
             >
               <HeroAppPreview
-                reduceMotion={reduceMotion}
+                reduceMotion={motionDisabled}
                 onOpenChat={(draft) => onEnterChat(draft)}
               />
             </motion.div>
@@ -135,7 +227,13 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
         {/* Interactive real chat scenarios */}
         <section id="chats" className="border-b border-white/[0.08] py-20 lg:py-28">
           <div className="mx-auto max-w-6xl px-5 md:px-8">
-            <div className="mb-12 max-w-2xl">
+            <motion.div
+              initial={motionDisabled ? false : { opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT_REVEAL}
+              transition={{ duration: 0.4, ease: EASE_OUT }}
+              className="mb-12 max-w-2xl"
+            >
               <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#eef2f7] sm:text-[2.5rem]">
                 Built for what students actually type at midnight
               </h2>
@@ -143,83 +241,62 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                 Two to five plain sentences by default. Ocita reflects what you said, checks before
                 giving advice, and offers one small next step.
               </p>
-            </div>
+            </motion.div>
 
-            <InteractiveChatShowcase onOpenChat={(draft) => onEnterChat(draft)} />
+            <motion.div
+              initial={motionDisabled ? false : { opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT_REVEAL}
+              transition={{ duration: 0.42, delay: 0.06, ease: EASE_OUT }}
+            >
+              <InteractiveChatShowcase onOpenChat={(draft) => onEnterChat(draft)} />
+            </motion.div>
           </div>
         </section>
 
-        {/* How Ocita holds space — 3D lantern object + 3 real features */}
+        {/* How Ocita holds space — 3D lantern object + staggered feature rows */}
         <section id="how" className="border-b border-white/[0.08] py-20 lg:py-28">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 md:px-8 lg:grid-cols-[440px_1fr] lg:gap-16">
-            <div className="relative mx-auto w-full max-w-[380px] lg:max-w-none">
-              <img
-                src="/assets/calm-lantern.jpg"
-                alt="3D frosted glass bedside lantern beside two smooth river stones"
-                width={1024}
-                height={1024}
-                className="aspect-square w-full object-contain"
-                style={{
-                  maskImage: 'radial-gradient(closest-side, #000 72%, transparent 100%)',
-                  WebkitMaskImage: 'radial-gradient(closest-side, #000 72%, transparent 100%)',
-                }}
-              />
-            </div>
+            <LanternObject disabled={motionDisabled} />
 
             <div>
-              <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#eef2f7] sm:text-[2.5rem]">
-                Quiet controls when your head is loud
-              </h2>
-              <p className="mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed text-[#9aa5b8]">
-                No streaks, no badges, no noisy dashboards. Every tool inside Ocita exists to lower
-                cognitive load during rough nights.
-              </p>
+              <motion.div
+                initial={motionDisabled ? false : { opacity: 0, y: 10 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={VIEWPORT_REVEAL}
+                transition={{ duration: 0.4, ease: EASE_OUT }}
+              >
+                <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#eef2f7] sm:text-[2.5rem]">
+                  Quiet controls when your head is loud
+                </h2>
+                <p className="mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed text-[#9aa5b8]">
+                  No streaks, no badges, no noisy dashboards. Every tool inside Ocita exists to
+                  lower cognitive load during rough nights.
+                </p>
+              </motion.div>
 
               <div className="mt-8 divide-y divide-white/[0.08] border-t border-white/[0.08]">
-                <div className="flex gap-4 py-5">
-                  <SlidersHorizontal
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#6ba8ea]"
-                    strokeWidth={1.5}
-                  />
-                  <div>
-                    <h3 className="text-[0.9375rem] font-medium text-[#eef2f7]">
-                      Paced to your mood
-                    </h3>
-                    <p className="mt-1 text-[0.875rem] leading-relaxed text-[#9aa5b8]">
-                      Choose Slow, Steady, or Quick pacing, switch reply length to Brief, or turn
-                      on Focus mode to hide sidebar history and older turns.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex gap-4 py-5">
-                  <Wind className="mt-0.5 h-5 w-5 shrink-0 text-[#6ba8ea]" strokeWidth={1.5} />
-                  <div>
-                    <h3 className="text-[0.9375rem] font-medium text-[#eef2f7]">
-                      4-7-8 breathing & 5-4-3-2-1 grounding
-                    </h3>
-                    <p className="mt-1 text-[0.875rem] leading-relaxed text-[#9aa5b8]">
-                      Open a calm breath reset or sensory grounding walkthrough anytime from the
-                      header or straight from a reply.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex gap-4 py-5">
-                  <ShieldCheck
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#6ba8ea]"
-                    strokeWidth={1.5}
-                  />
-                  <div>
-                    <h3 className="text-[0.9375rem] font-medium text-[#eef2f7]">
-                      Memory you can inspect or erase
-                    </h3>
-                    <p className="mt-1 text-[0.875rem] leading-relaxed text-[#9aa5b8]">
-                      Start as a guest in your browser, or sign in so Ocita remembers your name and
-                      courses across chats—and delete individual notes anytime.
-                    </p>
-                  </div>
-                </div>
+                {HOW_PILLARS.map((item, idx) => (
+                  <motion.div
+                    key={item.title}
+                    initial={motionDisabled ? false : { opacity: 0, y: 10 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={VIEWPORT_REVEAL}
+                    transition={{ duration: 0.35, delay: idx * 0.06, ease: EASE_OUT }}
+                    className="flex gap-4 py-5"
+                  >
+                    <item.Icon
+                      className="mt-0.5 h-5 w-5 shrink-0 text-[#6ba8ea]"
+                      strokeWidth={1.5}
+                    />
+                    <div>
+                      <h3 className="text-[0.9375rem] font-medium text-[#eef2f7]">{item.title}</h3>
+                      <p className="mt-1 text-[0.875rem] leading-relaxed text-[#9aa5b8]">
+                        {item.copy}
+                      </p>
+                    </div>
+                  </motion.div>
+                ))}
               </div>
             </div>
           </div>
@@ -228,7 +305,12 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
         {/* Safety & boundaries */}
         <section id="safety" className="py-20 lg:py-28">
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 md:px-8 lg:grid-cols-2 lg:gap-14">
-            <div>
+            <motion.div
+              initial={motionDisabled ? false : { opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT_REVEAL}
+              transition={{ duration: 0.4, ease: EASE_OUT }}
+            >
               <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#eef2f7] sm:text-[2.5rem]">
                 Clear boundaries when stakes are high
               </h2>
@@ -252,10 +334,15 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   <span>One-click Markdown export if you want to share notes with a counselor</span>
                 </li>
               </ul>
-            </div>
+            </motion.div>
 
-            {/* Real preview of Ocita's SafetyCard */}
-            <div className="rounded-xl border border-[#e09f4c]/35 bg-[#101520] p-5 shadow-[0_20px_50px_-16px_rgba(0,0,0,0.65)]">
+            <motion.div
+              initial={motionDisabled ? false : { opacity: 0, y: 12, scale: 0.98 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={VIEWPORT_REVEAL}
+              transition={{ duration: 0.42, delay: 0.08, ease: EASE_OUT }}
+              className="rounded-xl border border-[#e09f4c]/35 bg-[#101520] p-5 shadow-[0_20px_50px_-16px_rgba(0,0,0,0.65)]"
+            >
               <div className="flex gap-3">
                 <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e09f4c]/15 text-[#e09f4c]">
                   <LifeBuoy className="h-4 w-4" strokeWidth={1.5} />
@@ -295,7 +382,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </section>
       </main>

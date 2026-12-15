@@ -1,7 +1,9 @@
 import React from 'react'
+import { motion } from 'framer-motion'
 import { Trash2, X } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { Modal } from '@/components/Modal.jsx'
+import { SPRING_SNAPPY } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 function Segmented({ options, value, onChange, label }) {
@@ -11,22 +13,31 @@ function Segmented({ options, value, onChange, label }) {
       aria-label={label}
       className="flex gap-1 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-1"
     >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          aria-pressed={value === option.value}
-          className={cn(
-            'h-7 flex-1 rounded-sm px-2.5 text-[0.75rem] font-medium transition-colors duration-150',
-            value === option.value
-              ? 'bg-[hsl(var(--card))] text-ink shadow-soft'
-              : 'text-soft hover:text-ink'
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const active = value === option.value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => onChange(option.value)}
+            aria-pressed={active}
+            className={cn(
+              'relative h-7 flex-1 rounded-sm px-2.5 text-[0.75rem] font-medium transition-colors duration-150',
+              active ? 'text-ink' : 'text-soft hover:text-ink'
+            )}
+          >
+            {active && (
+              <motion.span
+                layoutId={`seg-${label}`}
+                transition={SPRING_SNAPPY}
+                className="absolute inset-0 rounded-sm bg-[hsl(var(--card))] shadow-soft"
+                aria-hidden="true"
+              />
+            )}
+            <span className="relative z-10">{option.label}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }

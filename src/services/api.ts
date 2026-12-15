@@ -14,8 +14,57 @@ export interface AuthUser {
   name: string
 }
 
+export interface PresentationSlide {
+  id: string
+  layout: 'title' | 'bullets' | 'split' | 'quote' | 'summary'
+  title: string
+  subtitle?: string
+  highlight?: string
+  bullets: string[]
+  speakerNotes?: string
+}
+
+export interface PresentationArtifact {
+  id: string
+  type: 'presentation'
+  title: string
+  subtitle?: string
+  theme: 'midnight' | 'porcelain' | 'lamp' | 'sage'
+  slides: PresentationSlide[]
+}
+
+export interface QuizQuestion {
+  id: string
+  type: 'mcq' | 'short'
+  prompt: string
+  options: string[]
+  correctIndex: number
+  acceptableAnswers: string[]
+  hint?: string
+  explanation?: string
+}
+
+export interface QuizArtifact {
+  id: string
+  type: 'quiz'
+  title: string
+  topic?: string
+  questions: QuizQuestion[]
+}
+
+export type CanvasArtifact = PresentationArtifact | QuizArtifact
+
+export interface AttachmentPayload {
+  name: string
+  kind: 'image' | 'text'
+  mimeType: string
+  dataUrl?: string
+  text?: string
+}
+
 export interface ChatRequest {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
+  attachments?: AttachmentPayload[]
   deviceId?: string
   sessionId?: string
   sessionTitle?: string
@@ -29,6 +78,7 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   reply: string
+  artifact?: CanvasArtifact | null
   mood?: string
   angerScore?: number
   approach?: string
@@ -90,6 +140,7 @@ export async function sendChatMessage(payload: ChatRequest): Promise<ChatRespons
 
     return {
       reply,
+      artifact: data.artifact && typeof data.artifact === 'object' ? data.artifact : null,
       mood: typeof data.mood === 'string' ? data.mood : undefined,
       angerScore: typeof data.angerScore === 'number' ? data.angerScore : undefined,
       approach: typeof data.approach === 'string' ? data.approach : undefined,
