@@ -1,5 +1,5 @@
 import React from 'react'
-import { Trash2 } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { Modal } from '@/components/Modal.jsx'
 import { cn } from '@/lib/utils'
@@ -69,6 +69,9 @@ export function SettingsDialog() {
   const setOpen = useAppStore((s) => s.setSettingsOpen)
   const prefs = useAppStore((s) => s.prefs)
   const setPreferences = useAppStore((s) => s.setPreferences)
+  const memories = useAppStore((s) => s.memories)
+  const deleteMemory = useAppStore((s) => s.deleteMemory)
+  const clearMemories = useAppStore((s) => s.clearMemories)
   const clearHistory = useAppStore((s) => s.clearHistory)
   const [confirming, setConfirming] = React.useState(false)
 
@@ -162,6 +165,47 @@ export function SettingsDialog() {
       </div>
 
       <div className="mt-5 rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[0.78rem] font-medium text-ink">What Ocita remembers across chats</p>
+          {memories.length > 0 && (
+            <button
+              type="button"
+              onClick={clearMemories}
+              className="text-[0.68rem] text-soft underline-offset-2 hover:text-ink hover:underline"
+            >
+              Forget all
+            </button>
+          )}
+        </div>
+        {memories.length === 0 ? (
+          <p className="mt-1 text-[0.72rem] leading-relaxed text-soft">
+            Nothing saved yet. As you share your name, classes, or what helps you, Ocita keeps it
+            here so you never have to repeat yourself.
+          </p>
+        ) : (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {memories.map((mem) => (
+              <span
+                key={mem.id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[hsl(var(--ink))]/12 bg-[hsl(var(--card))]/75 px-2.5 py-1 text-[0.7rem] text-ink"
+              >
+                <span className="text-soft">{mem.key.replace(/_/g, ' ')}:</span>
+                <span>{mem.value}</span>
+                <button
+                  type="button"
+                  onClick={() => deleteMemory(mem.id)}
+                  aria-label={`Forget ${mem.key}`}
+                  className="text-soft hover:text-[hsl(var(--danger))]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 rounded-xl border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--background))]/40 p-3.5">
         <p className="text-[0.78rem] font-medium text-ink">Your notes and privacy</p>
         <p className="mt-0.5 text-[0.72rem] leading-relaxed text-soft">
           Chats are stored locally and optionally synced with your anonymous device ID. Clearing

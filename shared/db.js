@@ -14,6 +14,12 @@ export function isTursoConfigured(env = {}) {
   return Boolean(getTursoConfig(env).url)
 }
 
+export function ownerKeyFor({ userId, deviceId }) {
+  if (userId) return `user:${userId}`
+  if (deviceId) return `device:${deviceId}`
+  return ''
+}
+
 export function getDb(env = {}) {
   const { url, authToken } = getTursoConfig(env)
   if (!url) return null
@@ -36,6 +42,15 @@ export async function ensureSchema(db) {
     schemaReadyPromise = (async () => {
       await db.batch(
         [
+          `CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          )`,
+          `CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)`,
           `CREATE TABLE IF NOT EXISTS sessions (
             id TEXT PRIMARY KEY,
             device_id TEXT NOT NULL,
@@ -75,6 +90,16 @@ export async function ensureSchema(db) {
             quiz_wins INTEGER DEFAULT 0,
             updated_at INTEGER NOT NULL
           )`,
+          `CREATE TABLE IF NOT EXISTS user_memories (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL,
+            category TEXT NOT NULL,
+            memory_key TEXT NOT NULL,
+            memory_value TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            UNIQUE(owner_id, memory_key)
+          )`,
+          `CREATE INDEX IF NOT EXISTS idx_memories_owner ON user_memories(owner_id, updated_at DESC)`,
         ],
         'write'
       )
@@ -93,12 +118,294 @@ function makeId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
 }
 
+/* ---------------- Users & Auth ---------------- */
+
+export async function findUserByEmail(env, email) {
+  const db = getDb(env)
+  if (!db) return null
+  await ensureSchema(db)
+  const res = await db.execute({
+    sql: `SELECT id, email, name, password_hash, created_at FROM users WHERE email = ? LIMIT 1`,
+    args: [email.toLowerCase().trim()],
+  })
+  const row = res.rows[0]
+  if (!row) return null
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    passwordHash: String(row.password_hash),
+    createdAt: Number(row.created_at),
+  }
+}
+
+export async function findUserById(env, userId) {
+  const db = getDb(env)
+  if (!db || !userId) return null
+  await ensureSchema(db)
+  const res = await db.execute({
+    sql: `SELECT id, email, name, created_at FROM users WHERE id = ? LIMIT 1`,
+    args: [userId],
+  })
+  const row = res.rows[0]
+  if (!row) return null
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    createdAt: Number(row.created_at),
+  }
+}
+
+export async function createUser(env, { email, name, passwordHash }) {
+  const db = getDb(env)
+  if (!db) throw new Error('Database not configured')
+  await ensureSchema(db)
+  const id = makeId('usr')
+  const now = Date.now()
+  const cleanEmail = email.toLowerCase().trim()
+  const cleanName = name.trim().slice(0, 60)
+
+  await db.execute({
+    sql: `INSERT INTO users (id, email, name, password_hash, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?)`,
+    args: [id, cleanEmail, cleanName, passwordHash, now, now],
+  })
+
+  // Seed name memory immediately so Ocita greets and remembers them across all chats
+  await db.execute({
+    sql: `INSERT INTO user_memories (id, owner_id, category, memory_key, memory_value, updated_at)
+          VALUES (?, ?, 'identity', 'preferred_name', ?, ?)
+          ON CONFLICT(owner_id, memory_key) DO UPDATE SET
+            memory_value = excluded.memory_value,
+            updated_at = excluded.updated_at`,
+    args: [makeId('mem'), `user:${id}`, cleanName, now],
+  })
+
+  return { id, email: cleanEmail, name: cleanName, createdAt: now }
+}
+
+/**
+ * When a guest signs up or logs in on a browser, claim their anonymous device sessions,
+ * memories, and game wins under their authenticated user account.
+ */
+export async function claimDeviceDataForUser(env, { userId, deviceId }) {
+  const db = getDb(env)
+  if (!db || !userId || !deviceId) return
+  try {
+    await ensureSchema(db)
+    const userOwner = `user:${userId}`
+    const guestOwner = `device:${deviceId}`
+
+    await db.execute({
+      sql: `UPDATE sessions SET device_id = ? WHERE device_id = ?`,
+      args: [userOwner, guestOwner],
+    })
+    await db.execute({
+      sql: `UPDATE emotion_events SET device_id = ? WHERE device_id = ?`,
+      args: [userOwner, guestOwner],
+    })
+    // Also support legacy bare deviceId rows written before prefixing
+    await db.execute({
+      sql: `UPDATE sessions SET device_id = ? WHERE device_id = ?`,
+      args: [userOwner, deviceId],
+    })
+    await db.execute({
+      sql: `UPDATE emotion_events SET device_id = ? WHERE device_id = ?`,
+      args: [userOwner, deviceId],
+    })
+
+    // Merge guest memories without overwriting user memories with identical keys
+    await db.execute({
+      sql: `INSERT OR IGNORE INTO user_memories (id, owner_id, category, memory_key, memory_value, updated_at)
+            SELECT id || '_u', ?, category, memory_key, memory_value, updated_at
+            FROM user_memories
+            WHERE owner_id = ?`,
+      args: [userOwner, guestOwner],
+    })
+    await db.execute({
+      sql: `DELETE FROM user_memories WHERE owner_id = ?`,
+      args: [guestOwner],
+    })
+
+    // Merge guest game stats
+    const guestStats = await db.execute({
+      sql: `SELECT chess_wins, rps_wins, quiz_wins FROM game_stats WHERE device_id IN (?, ?)`,
+      args: [guestOwner, deviceId],
+    })
+    let c = 0
+    let r = 0
+    let q = 0
+    for (const row of guestStats.rows) {
+      c += Number(row.chess_wins || 0)
+      r += Number(row.rps_wins || 0)
+      q += Number(row.quiz_wins || 0)
+    }
+    if (c || r || q) {
+      await db.execute({
+        sql: `INSERT INTO game_stats (device_id, chess_wins, rps_wins, quiz_wins, updated_at)
+              VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT(device_id) DO UPDATE SET
+                chess_wins = game_stats.chess_wins + excluded.chess_wins,
+                rps_wins = game_stats.rps_wins + excluded.rps_wins,
+                quiz_wins = game_stats.quiz_wins + excluded.quiz_wins,
+                updated_at = excluded.updated_at`,
+        args: [userOwner, c, r, q, Date.now()],
+      })
+      await db.execute({
+        sql: `DELETE FROM game_stats WHERE device_id IN (?, ?)`,
+        args: [guestOwner, deviceId],
+      })
+    }
+  } catch (err) {
+    console.error('claimDeviceDataForUser error:', err?.message || err)
+  }
+}
+
+/* ---------------- Cross-Chat Memories ---------------- */
+
+export async function getMemoriesForOwner(env, ownerId) {
+  const db = getDb(env)
+  if (!db || !ownerId) return []
+  try {
+    await ensureSchema(db)
+    const keys = ownerId.startsWith('device:')
+      ? [ownerId, ownerId.slice('device:'.length)]
+      : [ownerId]
+    const placeholders = keys.map(() => '?').join(',')
+    const res = await db.execute({
+      sql: `SELECT id, category, memory_key, memory_value, updated_at
+            FROM user_memories
+            WHERE owner_id IN (${placeholders})
+            ORDER BY updated_at DESC
+            LIMIT 40`,
+      args: keys,
+    })
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      category: String(r.category),
+      key: String(r.memory_key),
+      value: String(r.memory_value),
+      updatedAt: Number(r.updated_at),
+    }))
+  } catch (err) {
+    console.error('getMemoriesForOwner error:', err?.message || err)
+    return []
+  }
+}
+
+export async function upsertMemoriesForOwner(env, ownerId, items) {
+  const db = getDb(env)
+  if (!db || !ownerId || !Array.isArray(items) || !items.length) return false
+  try {
+    await ensureSchema(db)
+    const now = Date.now()
+    for (const item of items.slice(0, 8)) {
+      const key = String(item.key || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 48)
+      const val = String(item.value || '').trim().slice(0, 240)
+      const cat = String(item.category || 'fact').trim().slice(0, 24)
+      if (!key || !val) continue
+
+      await db.execute({
+        sql: `INSERT INTO user_memories (id, owner_id, category, memory_key, memory_value, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT(owner_id, memory_key) DO UPDATE SET
+                category = excluded.category,
+                memory_value = excluded.memory_value,
+                updated_at = excluded.updated_at`,
+        args: [makeId('mem'), ownerId, cat, key, val, now],
+      })
+    }
+    return true
+  } catch (err) {
+    console.error('upsertMemoriesForOwner error:', err?.message || err)
+    return false
+  }
+}
+
+export async function deleteMemoryForOwner(env, ownerId, memoryId) {
+  const db = getDb(env)
+  if (!db || !ownerId || !memoryId) return false
+  try {
+    await ensureSchema(db)
+    await db.execute({
+      sql: `DELETE FROM user_memories WHERE id = ? AND owner_id = ?`,
+      args: [memoryId, ownerId],
+    })
+    return true
+  } catch (err) {
+    console.error('deleteMemoryForOwner error:', err?.message || err)
+    return false
+  }
+}
+
+export async function clearMemoriesForOwner(env, ownerId) {
+  const db = getDb(env)
+  if (!db || !ownerId) return false
+  try {
+    await ensureSchema(db)
+    await db.execute({
+      sql: `DELETE FROM user_memories WHERE owner_id = ?`,
+      args: [ownerId],
+    })
+    return true
+  } catch (err) {
+    console.error('clearMemoriesForOwner error:', err?.message || err)
+    return false
+  }
+}
+
+export async function getRecentCrossChatContext(env, ownerId, currentSessionId) {
+  const db = getDb(env)
+  if (!db || !ownerId) return []
+  try {
+    await ensureSchema(db)
+    const keys = ownerId.startsWith('device:')
+      ? [ownerId, ownerId.slice('device:'.length)]
+      : [ownerId]
+    const placeholders = keys.map(() => '?').join(',')
+
+    const sessionRes = await db.execute({
+      sql: `SELECT id, title, mood, updated_at
+            FROM sessions
+            WHERE device_id IN (${placeholders}) AND id != ?
+            ORDER BY updated_at DESC
+            LIMIT 4`,
+      args: [...keys, currentSessionId || ''],
+    })
+
+    const out = []
+    for (const s of sessionRes.rows) {
+      const msgRes = await db.execute({
+        sql: `SELECT role, content FROM messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 4`,
+        args: [String(s.id)],
+      })
+      const lines = msgRes.rows
+        .reverse()
+        .map((m) => `${m.role === 'user' ? 'Student' : 'Ocita'}: ${String(m.content).slice(0, 180)}`)
+      if (lines.length) {
+        out.push({
+          title: String(s.title),
+          mood: s.mood ? String(s.mood) : null,
+          snippet: lines.join(' | '),
+        })
+      }
+    }
+    return out
+  } catch (err) {
+    console.error('getRecentCrossChatContext error:', err?.message || err)
+    return []
+  }
+}
+
+/* ---------------- Sessions & Messages ---------------- */
+
 export async function syncChatTurn(
   env,
-  { deviceId, sessionId, title, userMessage, assistantMessage, prediction }
+  { ownerId, sessionId, title, userMessage, assistantMessage, prediction }
 ) {
   const db = getDb(env)
-  if (!db || !deviceId || !sessionId) return false
+  if (!db || !ownerId || !sessionId) return false
 
   try {
     await ensureSchema(db)
@@ -112,7 +419,7 @@ export async function syncChatTurn(
               title = CASE WHEN sessions.title = 'New conversation' THEN excluded.title ELSE sessions.title END,
               mood = COALESCE(excluded.mood, sessions.mood),
               updated_at = excluded.updated_at`,
-      args: [sessionId, deviceId, safeTitle, prediction?.mood ?? null, now, now],
+      args: [sessionId, ownerId, safeTitle, prediction?.mood ?? null, now, now],
     })
 
     if (userMessage?.content) {
@@ -157,7 +464,7 @@ export async function syncChatTurn(
         args: [
           makeId('emo'),
           sessionId,
-          deviceId,
+          ownerId,
           prediction.mood,
           Number(prediction.angerScore ?? 0),
           prediction.approach || 'steady',
@@ -174,34 +481,40 @@ export async function syncChatTurn(
   }
 }
 
-export async function getSessionsForDevice(env, deviceId) {
+export async function getSessionsForOwner(env, ownerId) {
   const db = getDb(env)
-  if (!db || !deviceId) return { enabled: false, sessions: [], gameStats: null }
+  if (!db || !ownerId) return { enabled: false, sessions: [], gameStats: null, memories: [] }
 
   await ensureSchema(db)
+  const keys = ownerId.startsWith('device:')
+    ? [ownerId, ownerId.slice('device:'.length)]
+    : [ownerId]
+  const placeholders = keys.map(() => '?').join(',')
 
   const sessionRows = await db.execute({
     sql: `SELECT id, title, mood, created_at, updated_at
           FROM sessions
-          WHERE device_id = ?
+          WHERE device_id IN (${placeholders})
           ORDER BY updated_at DESC
           LIMIT 60`,
-    args: [deviceId],
+    args: keys,
   })
 
   const messageRows = await db.execute({
     sql: `SELECT m.id, m.session_id, m.role, m.content, m.mood, m.options_json, m.invite_game, m.invite_breathing, m.crisis, m.created_at
           FROM messages m
           INNER JOIN sessions s ON s.id = m.session_id
-          WHERE s.device_id = ?
+          WHERE s.device_id IN (${placeholders})
           ORDER BY m.created_at ASC`,
-    args: [deviceId],
+    args: keys,
   })
 
   const statsRow = await db.execute({
-    sql: `SELECT chess_wins, rps_wins, quiz_wins FROM game_stats WHERE device_id = ?`,
-    args: [deviceId],
+    sql: `SELECT chess_wins, rps_wins, quiz_wins FROM game_stats WHERE device_id IN (${placeholders})`,
+    args: keys,
   })
+
+  const memories = await getMemoriesForOwner(env, ownerId)
 
   const msgsBySession = new Map()
   for (const row of messageRows.rows) {
@@ -239,21 +552,26 @@ export async function getSessionsForDevice(env, deviceId) {
     safetyAcknowledged: false,
   }))
 
-  const stats = statsRow.rows[0]
-  const gameStats = stats
-    ? {
-        chessWins: Number(stats.chess_wins || 0),
-        rpsWins: Number(stats.rps_wins || 0),
-        quizWins: Number(stats.quiz_wins || 0),
-      }
-    : { chessWins: 0, rpsWins: 0, quizWins: 0 }
+  let chessWins = 0
+  let rpsWins = 0
+  let quizWins = 0
+  for (const row of statsRow.rows) {
+    chessWins += Number(row.chess_wins || 0)
+    rpsWins += Number(row.rps_wins || 0)
+    quizWins += Number(row.quiz_wins || 0)
+  }
 
-  return { enabled: true, sessions, gameStats }
+  return {
+    enabled: true,
+    sessions,
+    gameStats: { chessWins, rpsWins, quizWins },
+    memories,
+  }
 }
 
-export async function recordGameWinInDb(env, deviceId, game) {
+export async function recordGameWinInDb(env, ownerId, game) {
   const db = getDb(env)
-  if (!db || !deviceId) return false
+  if (!db || !ownerId) return false
   try {
     await ensureSchema(db)
     const now = Date.now()
@@ -268,7 +586,7 @@ export async function recordGameWinInDb(env, deviceId, game) {
               rps_wins = game_stats.rps_wins + excluded.rps_wins,
               quiz_wins = game_stats.quiz_wins + excluded.quiz_wins,
               updated_at = excluded.updated_at`,
-      args: [deviceId, c, r, q, now],
+      args: [ownerId, c, r, q, now],
     })
     return true
   } catch (err) {
@@ -277,14 +595,14 @@ export async function recordGameWinInDb(env, deviceId, game) {
   }
 }
 
-export async function renameSessionInDb(env, deviceId, sessionId, title) {
+export async function renameSessionInDb(env, ownerId, sessionId, title) {
   const db = getDb(env)
-  if (!db || !deviceId || !sessionId) return false
+  if (!db || !ownerId || !sessionId) return false
   try {
     await ensureSchema(db)
     await db.execute({
       sql: `UPDATE sessions SET title = ? WHERE id = ? AND device_id = ?`,
-      args: [String(title || 'New conversation').slice(0, 80), sessionId, deviceId],
+      args: [String(title || 'New conversation').slice(0, 80), sessionId, ownerId],
     })
     return true
   } catch (err) {
@@ -293,20 +611,20 @@ export async function renameSessionInDb(env, deviceId, sessionId, title) {
   }
 }
 
-export async function deleteSessionInDb(env, deviceId, sessionId) {
+export async function deleteSessionInDb(env, ownerId, sessionId) {
   const db = getDb(env)
-  if (!db || !deviceId || !sessionId) return false
+  if (!db || !ownerId || !sessionId) return false
   try {
     await ensureSchema(db)
     await db.batch(
       [
         {
           sql: `DELETE FROM messages WHERE session_id = ? AND session_id IN (SELECT id FROM sessions WHERE device_id = ?)`,
-          args: [sessionId, deviceId],
+          args: [sessionId, ownerId],
         },
         {
           sql: `DELETE FROM sessions WHERE id = ? AND device_id = ?`,
-          args: [sessionId, deviceId],
+          args: [sessionId, ownerId],
         },
       ],
       'write'
@@ -318,31 +636,31 @@ export async function deleteSessionInDb(env, deviceId, sessionId) {
   }
 }
 
-export async function clearDeviceInDb(env, deviceId) {
+export async function clearOwnerInDb(env, ownerId) {
   const db = getDb(env)
-  if (!db || !deviceId) return false
+  if (!db || !ownerId) return false
   try {
     await ensureSchema(db)
     await db.batch(
       [
         {
           sql: `DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE device_id = ?)`,
-          args: [deviceId],
+          args: [ownerId],
         },
         {
           sql: `DELETE FROM emotion_events WHERE device_id = ?`,
-          args: [deviceId],
+          args: [ownerId],
         },
         {
           sql: `DELETE FROM sessions WHERE device_id = ?`,
-          args: [deviceId],
+          args: [ownerId],
         },
       ],
       'write'
     )
     return true
   } catch (err) {
-    console.error('Turso clearDevice error:', err?.message || err)
+    console.error('Turso clearOwner error:', err?.message || err)
     return false
   }
 }

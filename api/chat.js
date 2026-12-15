@@ -5,8 +5,15 @@ import {
   cleanModelReply,
   prepareChatPayload,
 } from '../shared/companion.js'
-import { predictStudentState } from '../shared/clef.js'
-import { syncChatTurn } from '../shared/db.js'
+import { extractStudentMemories, predictStudentState } from '../shared/clef.js'
+import { readAuthUserFromCookieHeader } from '../shared/auth.js'
+import {
+  getMemoriesForOwner,
+  getRecentCrossChatContext,
+  ownerKeyFor,
+  syncChatTurn,
+  upsertMemoriesForOwner,
+} from '../shared/db.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -27,12 +34,36 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid messages' })
     }
 
-    const prediction = await predictStudentState({
-      messages: rawMessages,
-      env: process.env,
-    })
+    const authUser = await readAuthUserFromCookieHeader(req.headers?.cookie || '', process.env)
+    const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId: body.deviceId })
 
-    const prepared = prepareChatPayload(body, prediction)
+    const [existingMemories, crossChatContext] = await Promise.all([
+      getMemoriesForOwner(process.env, ownerId),
+      getRecentCrossChatContext(process.env, ownerId, body.sessionId),
+    ])
+
+    const [prediction, extractedMemories] = await Promise.all([
+      predictStudentState({ messages: rawMessages, env: process.env }),
+      extractStudentMemories({
+        messages: rawMessages,
+        existingMemories,
+        env: process.env,
+      }),
+    ])
+
+    if (extractedMemories.length && ownerId) {
+      await upsertMemoriesForOwner(process.env, ownerId, extractedMemories)
+    }
+
+    const latestMemories = extractedMemories.length && ownerId
+      ? await getMemoriesForOwner(process.env, ownerId)
+      : existingMemories
+
+    const prepared = prepareChatPayload(body, prediction, {
+      userName: authUser?.name,
+      memories: latestMemories,
+      crossChatContext,
+    })
     if (prepared.error) {
       return res.status(400).json({ error: prepared.error })
     }
@@ -65,7 +96,7 @@ export default async function handler(req, res) {
     const lastUserMsg = [...prepared.messages].reverse().find((m) => m.role === 'user')
 
     await syncChatTurn(process.env, {
-      deviceId: body.deviceId,
+      ownerId,
       sessionId: body.sessionId,
       title: body.sessionTitle,
       userMessage: lastUserMsg
@@ -94,6 +125,7 @@ export default async function handler(req, res) {
       options: body.crisis ? [] : prediction.options,
       inviteGame: body.crisis ? 'none' : prediction.inviteGame,
       inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+      memories: latestMemories,
       predictor: prediction.source,
       provider: 'nvidia',
       model,

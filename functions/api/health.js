@@ -1,6 +1,7 @@
 import { DEFAULT_NVIDIA_MODEL } from '../../shared/companion.js'
 import { getClefKey } from '../../shared/clef.js'
 import { isTursoConfigured } from '../../shared/db.js'
+import { isAuthConfigured } from '../../shared/auth.js'
 
 export async function onRequestGet(context) {
   return new Response(
@@ -11,6 +12,7 @@ export async function onRequestGet(context) {
       configured: Boolean(context.env?.NVIDIA_API_KEY),
       clefConfigured: Boolean(getClefKey(context.env)),
       tursoConfigured: isTursoConfigured(context.env),
+      authConfigured: isAuthConfigured(context.env),
     }),
     {
       status: 200,

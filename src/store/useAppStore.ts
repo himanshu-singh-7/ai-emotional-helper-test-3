@@ -1,6 +1,13 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { fetchSyncedSessions, syncSessionAction } from '@/services/api.ts'
+import {
+  fetchCurrentUser,
+  fetchSyncedSessions,
+  logoutUser,
+  syncSessionAction,
+  type AuthUser,
+  type MemoryItem,
+} from '@/services/api.ts'
 
 export type Mood =
   | 'calm'
@@ -55,10 +62,14 @@ export interface GameStats {
 
 export interface AppState {
   deviceId: string
+  user: AuthUser | null
+  authChecked: boolean
+  authOpen: boolean
   sessions: ChatSession[]
   activeId: string | null
   prefs: Preferences
   gameStats: GameStats
+  memories: MemoryItem[]
   draft: string
   typingFor: string | null
   isBreathing: boolean
@@ -87,10 +98,17 @@ export interface AppState {
   recordGameWin: (game: GameId) => void
   setSettingsOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
+  setAuthOpen: (open: boolean) => void
+  setUser: (user: AuthUser | null) => void
+  setMemories: (memories: MemoryItem[]) => void
+  deleteMemory: (memoryId: string) => void
+  clearMemories: () => void
+  logout: () => Promise<void>
   acknowledgeSafety: () => void
   setError: (message: string | null) => void
   clearHistory: () => void
-  hydrateFromServer: () => Promise<void>
+  hydrateFromServer: (replace?: boolean) => Promise<void>
+  initAuthAndSync: () => Promise<void>
 }
 
 export const DEFAULT_TITLE = 'New conversation'
@@ -148,10 +166,14 @@ export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
       deviceId: uid(),
+      user: null,
+      authChecked: false,
+      authOpen: false,
       sessions: [],
       activeId: null,
       prefs: defaultPreferences,
       gameStats: { chessWins: 0, rpsWins: 0, quizWins: 0 },
+      memories: [],
       draft: '',
       typingFor: null,
       isBreathing: false,
@@ -286,6 +308,42 @@ export const useAppStore = create<AppState>()(
 
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
 
+      setAuthOpen: (open) => set({ authOpen: open }),
+
+      setUser: (user) => set({ user }),
+
+      setMemories: (memories) => set({ memories }),
+
+      deleteMemory: (memoryId) => {
+        const { deviceId } = get()
+        set((state) => ({
+          memories: state.memories.filter((m) => m.id !== memoryId),
+        }))
+        syncSessionAction({ deviceId, action: 'delete_memory', memoryId })
+      },
+
+      clearMemories: () => {
+        const { deviceId } = get()
+        set({ memories: [] })
+        syncSessionAction({ deviceId, action: 'clear_memories' })
+      },
+
+      logout: async () => {
+        await logoutUser()
+        const fresh = makeSession()
+        set({
+          user: null,
+          sessions: [fresh],
+          activeId: fresh.id,
+          memories: [],
+          gameStats: { chessWins: 0, rpsWins: 0, quizWins: 0 },
+          draft: '',
+          typingFor: null,
+          isFocusMode: false,
+          lastError: null,
+        })
+      },
+
       acknowledgeSafety: () =>
         set((state) => ({
           sessions: state.sessions.map((s) =>
@@ -309,44 +367,68 @@ export const useAppStore = create<AppState>()(
         syncSessionAction({ deviceId, action: 'clear' })
       },
 
-      hydrateFromServer: async () => {
+      hydrateFromServer: async (replace = false) => {
         const { deviceId } = get()
         if (!deviceId) return
         const remote = await fetchSyncedSessions(deviceId)
         if (!remote) return
 
         set((state) => {
-          const localById = new Map(state.sessions.map((s) => [s.id, s]))
-          const merged = [...state.sessions]
-          for (const rs of remote.sessions || []) {
-            if (!localById.has(rs.id) && rs.messages?.length) {
-              merged.push(rs)
+          const remoteSessions = remote.sessions || []
+          let nextSessions
+          if (replace) {
+            nextSessions = remoteSessions.length ? remoteSessions : [makeSession()]
+          } else {
+            const localById = new Map(state.sessions.map((s) => [s.id, s]))
+            const merged = [...state.sessions]
+            for (const rs of remoteSessions) {
+              if (!localById.has(rs.id) && rs.messages?.length) {
+                merged.push(rs)
+              }
             }
+            merged.sort((a, b) => b.updatedAt - a.updatedAt)
+            nextSessions = merged.slice(0, 60)
           }
-          merged.sort((a, b) => b.updatedAt - a.updatedAt)
+
+          const activeValid =
+            state.activeId && nextSessions.some((s) => s.id === state.activeId)
 
           return {
-            sessions: merged.slice(0, 60),
+            sessions: nextSessions,
+            activeId: activeValid ? state.activeId : nextSessions[0]?.id ?? null,
+            memories: Array.isArray(remote.memories) ? remote.memories : state.memories,
             gameStats: remote.gameStats
               ? {
-                  chessWins: Math.max(state.gameStats.chessWins, remote.gameStats.chessWins || 0),
-                  rpsWins: Math.max(state.gameStats.rpsWins, remote.gameStats.rpsWins || 0),
-                  quizWins: Math.max(state.gameStats.quizWins, remote.gameStats.quizWins || 0),
+                  chessWins: remote.gameStats.chessWins || 0,
+                  rpsWins: remote.gameStats.rpsWins || 0,
+                  quizWins: remote.gameStats.quizWins || 0,
                 }
               : state.gameStats,
           }
         })
       },
+
+      initAuthAndSync: async () => {
+        const res = await fetchCurrentUser()
+        if (res) {
+          set({ user: res.user ?? null, authChecked: true })
+          await get().hydrateFromServer(Boolean(res.user))
+        } else {
+          set({ authChecked: true })
+          await get().hydrateFromServer(false)
+        }
+      },
     }),
     {
       name: STORAGE_KEY,
-      version: 3,
+      version: 4,
       partialize: (state) => ({
         deviceId: state.deviceId,
         sessions: state.sessions.slice(0, 60),
         activeId: state.activeId,
         prefs: state.prefs,
         gameStats: state.gameStats,
+        memories: state.memories,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
@@ -357,6 +439,7 @@ export const useAppStore = create<AppState>()(
           rpsWins: state.gameStats?.rpsWins ?? 0,
           quizWins: state.gameStats?.quizWins ?? 0,
         }
+        state.memories = Array.isArray(state.memories) ? state.memories : []
         if (!state.sessions?.length) {
           const fresh = makeSession()
           state.sessions = [fresh]

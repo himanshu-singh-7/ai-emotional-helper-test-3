@@ -1,25 +1,25 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { ArrowUpRight, Lock } from 'lucide-react'
+import { ArrowUpRight, Lock, LogIn } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { dayPart } from '@/lib/time.ts'
 import { PresenceMark } from '@/components/Brand.jsx'
 
 const COPY = {
   'late night': {
-    lead: 'It’s late.',
+    lead: 'It’s late',
     line: 'You don’t have to carry this alone.',
   },
   morning: {
-    lead: 'Morning.',
+    lead: 'Morning',
     line: 'Let’s start gently.',
   },
   afternoon: {
-    lead: 'Afternoon.',
+    lead: 'Afternoon',
     line: 'What’s taking up space?',
   },
   evening: {
-    lead: 'Evening.',
+    lead: 'Evening',
     line: 'Put it down here for a while.',
   },
 }
@@ -33,7 +33,15 @@ const STARTERS = [
 
 export function EmptyState() {
   const setDraft = useAppStore((s) => s.setDraft)
+  const user = useAppStore((s) => s.user)
+  const memories = useAppStore((s) => s.memories)
+  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
   const [copy] = React.useState(() => COPY[dayPart()])
+
+  const knownName =
+    user?.name?.split(' ')[0] ||
+    memories.find((m) => m.key === 'preferred_name')?.value?.split(' ')[0] ||
+    ''
 
   const pick = (text) => {
     setDraft(text)
@@ -57,7 +65,7 @@ export function EmptyState() {
         </span>
 
         <h2 className="max-w-[24ch] text-balance font-serif text-[2.35rem] leading-[1.06] tracking-tight text-ink sm:text-5xl">
-          {copy.lead}{' '}
+          {knownName ? `${copy.lead}, ${knownName}.` : `${copy.lead}.`}{' '}
           <span className="italic text-[hsl(var(--accent))]">{copy.line}</span>
         </h2>
         <p className="mt-4 max-w-[44ch] text-[0.92rem] leading-relaxed text-soft">
@@ -92,10 +100,23 @@ export function EmptyState() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.32 }}
-        className="mt-9 flex items-center gap-2 text-[0.7rem] text-soft/70"
+        className="mt-9 flex flex-wrap items-center gap-3 text-[0.7rem] text-soft/70"
       >
-        <Lock className="h-3 w-3" />
-        Private space. Clear your chats any time in settings.
+        <span className="inline-flex items-center gap-1.5">
+          <Lock className="h-3 w-3" />
+          {user
+            ? `Signed in as ${user.name} · Ocita remembers you across chats.`
+            : 'Private space. Sign in to sync & remember across chats.'}
+        </span>
+        {!user && (
+          <button
+            type="button"
+            onClick={() => setAuthOpen(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/[0.08] px-2.5 py-1 text-[0.68rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--accent))]/[0.16]"
+          >
+            <LogIn className="h-3 w-3 text-[hsl(var(--accent))]" /> Log in
+          </button>
+        )}
         <span className="ml-auto hidden items-center gap-1.5 sm:flex">
           <PresenceMark size={16} className="text-[hsl(var(--accent))]/60" />
           Not a therapist. A friend-like companion.

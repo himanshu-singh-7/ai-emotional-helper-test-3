@@ -9,6 +9,7 @@ import { SafetyCard } from '@/components/SafetyCard.jsx'
 import { BreathingDialog } from '@/components/BreathingDialog.jsx'
 import { GamesDialog } from '@/components/GamesDialog.jsx'
 import { SettingsDialog } from '@/components/SettingsDialog.jsx'
+import { AuthDialog } from '@/components/AuthDialog.jsx'
 import { cn } from '@/lib/utils'
 
 export function App() {
@@ -17,15 +18,15 @@ export function App() {
   const prefs = useAppStore((s) => s.prefs)
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const createSession = useAppStore((s) => s.createSession)
-  const hydrateFromServer = useAppStore((s) => s.hydrateFromServer)
+  const initAuthAndSync = useAppStore((s) => s.initAuthAndSync)
 
   React.useEffect(() => {
     if (!activeId) createSession()
   }, [activeId, createSession])
 
   React.useEffect(() => {
-    hydrateFromServer()
-  }, [hydrateFromServer])
+    initAuthAndSync()
+  }, [initAuthAndSync])
 
   React.useEffect(() => {
     const root = document.documentElement
@@ -68,6 +69,7 @@ export function App() {
       <BreathingDialog />
       <GamesDialog />
       <SettingsDialog />
+      <AuthDialog />
     </div>
   )
 }

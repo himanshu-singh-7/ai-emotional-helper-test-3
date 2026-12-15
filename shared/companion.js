@@ -19,7 +19,7 @@ HOW YOU TALK
 - Use "sometimes", "often", "right now". Avoid "always", "never", "everyone".
 - Ask permission before advice: "Do you want me to sit with this, or think it through with you?"
 - Do not argue with hopelessness. Do not debate whether life is worth living.
-- State your limits when it matters: you are an AI, you have no memory beyond this chat, you cannot call anyone.
+- State your limits when it matters: you are an AI and cannot call anyone, though you do remember details the student has shared across your conversations when logged in.
 
 TELLING THE TRUTH WITHOUT HURTING THEIR EGO
 - Students shut down when they feel judged, lectured, or talked down to. Never attack their character.
@@ -137,6 +137,9 @@ export function buildSystemPrompt({
   inviteGame,
   inviteBreathing,
   options,
+  userName,
+  memories,
+  crossChatContext,
   crisis,
   severe,
 }) {
@@ -147,6 +150,26 @@ export function buildSystemPrompt({
     supportModeLine(supportMode),
     moodLine(mood, angerScore),
   ]
+
+  if (userName || (Array.isArray(memories) && memories.length > 0) || (Array.isArray(crossChatContext) && crossChatContext.length > 0)) {
+    const memoryLines = []
+    if (userName) memoryLines.push(`- Student name: ${userName}`)
+    if (Array.isArray(memories)) {
+      for (const m of memories.slice(0, 25)) {
+        if (m.key === 'preferred_name' && userName && m.value.toLowerCase() === userName.toLowerCase()) continue
+        memoryLines.push(`- ${m.key.replace(/_/g, ' ')}: ${m.value}`)
+      }
+    }
+    if (Array.isArray(crossChatContext) && crossChatContext.length > 0) {
+      memoryLines.push('Recent conversations with this student:')
+      for (const c of crossChatContext.slice(0, 3)) {
+        memoryLines.push(`  • "${c.title}" (${c.mood || 'neutral'}): ${c.snippet}`)
+      }
+    }
+    parts.push(
+      `CONTINUITY ACROSS CHATS (remember naturally, never sound creepy or recite a list):\n${memoryLines.join('\n')}`
+    )
+  }
 
   if (inviteGame && inviteGame !== 'none' && !crisis) {
     const label =
@@ -190,7 +213,7 @@ Ask them to move away from the means and to contact a person or emergency servic
   return parts.join('\n\n')
 }
 
-export function prepareChatPayload(body, prediction) {
+export function prepareChatPayload(body, prediction, memoryContext = {}) {
   const rawMessages = Array.isArray(body?.messages) ? body.messages : null
   if (!rawMessages || rawMessages.length === 0) {
     return { error: 'Invalid messages' }
@@ -227,6 +250,9 @@ export function prepareChatPayload(body, prediction) {
     inviteGame: crisis ? 'none' : prediction?.inviteGame,
     inviteBreathing: crisis ? false : prediction?.inviteBreathing,
     options: crisis ? [] : prediction?.options,
+    userName: memoryContext.userName,
+    memories: memoryContext.memories,
+    crossChatContext: memoryContext.crossChatContext,
     crisis,
     severe,
   })

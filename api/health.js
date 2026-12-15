@@ -1,6 +1,7 @@
 import { DEFAULT_NVIDIA_MODEL } from '../shared/companion.js'
 import { getClefKey } from '../shared/clef.js'
 import { isTursoConfigured } from '../shared/db.js'
+import { isAuthConfigured } from '../shared/auth.js'
 
 export default function handler(req, res) {
   if (req.method !== 'GET') {
@@ -15,5 +16,6 @@ export default function handler(req, res) {
     configured: Boolean(process.env.NVIDIA_API_KEY),
     clefConfigured: Boolean(getClefKey(process.env)),
     tursoConfigured: isTursoConfigured(process.env),
+    authConfigured: isAuthConfigured(process.env),
   })
 }

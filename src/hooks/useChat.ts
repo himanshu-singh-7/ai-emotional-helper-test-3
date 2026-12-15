@@ -48,6 +48,10 @@ async function requestReply(
       useAppStore.getState().setMoodFor(sessionId, nextMood)
     }
 
+    if (res.memories) {
+      useAppStore.getState().setMemories(res.memories)
+    }
+
     useAppStore.getState().addMessage(sessionId, {
       role: 'assistant',
       content: res.reply,

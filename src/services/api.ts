@@ -1,5 +1,19 @@
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
+export interface MemoryItem {
+  id: string
+  category: string
+  key: string
+  value: string
+  updatedAt: number
+}
+
+export interface AuthUser {
+  id: string
+  email: string
+  name: string
+}
+
 export interface ChatRequest {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
   deviceId?: string
@@ -21,6 +35,7 @@ export interface ChatResponse {
   options?: string[]
   inviteGame?: 'none' | 'chess' | 'rps' | 'quiz'
   inviteBreathing?: boolean
+  memories?: MemoryItem[]
 }
 
 export interface ChessMoveResponse {
@@ -51,6 +66,7 @@ export async function sendChatMessage(payload: ChatRequest): Promise<ChatRespons
   try {
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -80,6 +96,7 @@ export async function sendChatMessage(payload: ChatRequest): Promise<ChatRespons
       options: Array.isArray(data.options) ? data.options : [],
       inviteGame: data.inviteGame || 'none',
       inviteBreathing: Boolean(data.inviteBreathing),
+      memories: Array.isArray(data.memories) ? data.memories : undefined,
     }
   } catch (error) {
     if (error instanceof ChatError) throw error
@@ -98,6 +115,7 @@ export async function requestChessMove(fen: string, mood?: string | null): Promi
   try {
     const res = await fetch(`${API_BASE}/api/chess`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fen, mood }),
       signal: controller.signal,
@@ -109,9 +127,75 @@ export async function requestChessMove(fen: string, mood?: string | null): Promi
   }
 }
 
+export async function fetchCurrentUser(): Promise<{
+  user: AuthUser | null
+  authConfigured: boolean
+  tursoConfigured: boolean
+} | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/auth`, { credentials: 'include' })
+    if (!res.ok) return null
+    return await res.json()
+  } catch {
+    return null
+  }
+}
+
+export async function signupUser(payload: {
+  name: string
+  email: string
+  password: string
+  deviceId: string
+}): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE}/api/auth`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'signup', ...payload }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data?.user) {
+    throw new Error(data?.error || 'Could not create account.')
+  }
+  return data.user
+}
+
+export async function loginUser(payload: {
+  email: string
+  password: string
+  deviceId: string
+}): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE}/api/auth`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'login', ...payload }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data?.user) {
+    throw new Error(data?.error || 'Could not sign in.')
+  }
+  return data.user
+}
+
+export async function logoutUser() {
+  try {
+    await fetch(`${API_BASE}/api/auth`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    })
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function fetchSyncedSessions(deviceId: string) {
   try {
-    const res = await fetch(`${API_BASE}/api/sessions?deviceId=${encodeURIComponent(deviceId)}`)
+    const res = await fetch(`${API_BASE}/api/sessions?deviceId=${encodeURIComponent(deviceId)}`, {
+      credentials: 'include',
+    })
     if (!res.ok) return null
     const data = await res.json()
     return data?.enabled ? data : null
@@ -122,14 +206,16 @@ export async function fetchSyncedSessions(deviceId: string) {
 
 export async function syncSessionAction(payload: {
   deviceId: string
-  action: 'game_win' | 'rename' | 'delete' | 'clear'
+  action: 'game_win' | 'rename' | 'delete' | 'clear' | 'delete_memory' | 'clear_memories'
   sessionId?: string
   title?: string
   game?: 'chess' | 'rps' | 'quiz'
+  memoryId?: string
 }) {
   try {
     await fetch(`${API_BASE}/api/sessions`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })

@@ -1,42 +1,56 @@
+import { readAuthUserFromCookieHeader } from '../shared/auth.js'
 import {
-  clearDeviceInDb,
+  clearMemoriesForOwner,
+  clearOwnerInDb,
+  deleteMemoryForOwner,
   deleteSessionInDb,
-  getSessionsForDevice,
+  getSessionsForOwner,
   isTursoConfigured,
+  ownerKeyFor,
   recordGameWinInDb,
   renameSessionInDb,
 } from '../shared/db.js'
 
 export default async function handler(req, res) {
   if (!isTursoConfigured(process.env)) {
-    return res.status(200).json({ enabled: false, sessions: [], gameStats: null })
+    return res.status(200).json({ enabled: false, sessions: [], gameStats: null, memories: [] })
   }
 
   try {
+    const authUser = await readAuthUserFromCookieHeader(req.headers?.cookie || '', process.env)
+
     if (req.method === 'GET') {
       const deviceId = typeof req.query?.deviceId === 'string' ? req.query.deviceId.trim() : ''
-      if (!deviceId) return res.status(400).json({ error: 'Missing deviceId' })
-      const data = await getSessionsForDevice(process.env, deviceId)
+      const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId })
+      if (!ownerId) return res.status(400).json({ error: 'Missing owner identifier' })
+      const data = await getSessionsForOwner(process.env, ownerId)
       return res.status(200).json(data)
     }
 
     if (req.method === 'POST') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
       const deviceId = typeof body?.deviceId === 'string' ? body.deviceId.trim() : ''
-      if (!deviceId) return res.status(400).json({ error: 'Missing deviceId' })
+      const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId })
+      if (!ownerId) return res.status(400).json({ error: 'Missing owner identifier' })
 
       switch (body.action) {
         case 'game_win':
-          await recordGameWinInDb(process.env, deviceId, body.game)
+          await recordGameWinInDb(process.env, ownerId, body.game)
           return res.status(200).json({ ok: true })
         case 'rename':
-          await renameSessionInDb(process.env, deviceId, body.sessionId, body.title)
+          await renameSessionInDb(process.env, ownerId, body.sessionId, body.title)
           return res.status(200).json({ ok: true })
         case 'delete':
-          await deleteSessionInDb(process.env, deviceId, body.sessionId)
+          await deleteSessionInDb(process.env, ownerId, body.sessionId)
           return res.status(200).json({ ok: true })
         case 'clear':
-          await clearDeviceInDb(process.env, deviceId)
+          await clearOwnerInDb(process.env, ownerId)
+          return res.status(200).json({ ok: true })
+        case 'delete_memory':
+          await deleteMemoryForOwner(process.env, ownerId, body.memoryId)
+          return res.status(200).json({ ok: true })
+        case 'clear_memories':
+          await clearMemoriesForOwner(process.env, ownerId)
           return res.status(200).json({ ok: true })
         default:
           return res.status(400).json({ error: 'Unknown action' })

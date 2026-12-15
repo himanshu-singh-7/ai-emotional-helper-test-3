@@ -365,3 +365,110 @@ Respond ONLY with JSON: {"move": "<exact SAN from legalMoves>", "comment": "<one
     source,
   }
 }
+
+export function heuristicExtractMemories(messages) {
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
+  const extracted = []
+
+  const nameMatch = lastUser.match(/\b(?:my name is|i am called|call me|this is)\s+([A-Z][a-zA-Z'-]{1,24})\b/i)
+  if (nameMatch?.[1]) {
+    const candidate = nameMatch[1].trim()
+    if (!/^(just|tired|stressed|angry|sad|okay|fine|here|sorry)$/i.test(candidate)) {
+      extracted.push({
+        category: 'identity',
+        key: 'preferred_name',
+        value: candidate[0].toUpperCase() + candidate.slice(1),
+      })
+    }
+  }
+
+  const studyMatch = lastUser.match(/\b(?:i(?:'m| am) studying|my major is|i study)\s+([^.,!?\n]{2,45})/i)
+  if (studyMatch?.[1]) {
+    extracted.push({
+      category: 'study',
+      key: 'field_of_study',
+      value: studyMatch[1].trim(),
+    })
+  }
+
+  const examMatch = lastUser.match(/\b(?:exam|midterm|final|test|assignment|thesis)\s+(?:on|in|for)\s+([^.,!?\n]{2,45})/i)
+  if (examMatch?.[1]) {
+    extracted.push({
+      category: 'study',
+      key: 'recent_academic_focus',
+      value: examMatch[1].trim(),
+    })
+  }
+
+  return extracted
+}
+
+/**
+ * Extracts durable student facts (name, study major, key people, recurring stressors, wins,
+ * calming preferences) using `clef` so Ocita remembers them across separate chats.
+ */
+export async function extractStudentMemories({ messages, existingMemories = [], env = {} }) {
+  const fallback = heuristicExtractMemories(messages)
+  const apiKey = getClefKey(env)
+  if (!apiKey) return fallback
+
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
+  if (!lastUser.trim()) return []
+
+  const existingSummary = existingMemories
+    .slice(0, 15)
+    .map((m) => `${m.key}: ${m.value}`)
+    .join('\n')
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 6000)
+
+  try {
+    const res = await fetch(`${EXPERIENTIAL_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: CLEF_MODEL,
+        temperature: 0.1,
+        max_tokens: 220,
+        messages: [
+          {
+            role: 'system',
+            content: `Extract durable personal facts from the student's latest message so Ocita remembers them across future chats.
+Existing memories:
+${existingSummary || '(none yet)'}
+
+Output ONLY JSON:
+{"memories": [{"category": "identity|study|people|preference|struggle|win|fact", "key": "snake_case_key", "value": "short concise value"}]}
+Rules:
+- Always capture preferred_name if they share their name or nickname.
+- Capture major/courses, important people (friend/partner/family role), recurring struggles, or what helps them calm down.
+- Skip fleeting feelings like "tired today" unless it's a durable fact.
+- Return {"memories": []} if there are no new durable facts.`,
+          },
+          { role: 'user', content: lastUser.slice(0, 1500) },
+        ],
+      }),
+      signal: controller.signal,
+    })
+
+    if (!res.ok) return fallback
+    const data = await res.json()
+    const raw = data?.choices?.[0]?.message?.content || ''
+    const parsed = extractJsonObject(raw)
+    if (!Array.isArray(parsed?.memories)) return fallback
+
+    const merged = [...parsed.memories]
+    for (const f of fallback) {
+      if (!merged.some((m) => m?.key === f.key)) merged.push(f)
+    }
+    return merged.slice(0, 6)
+  } catch {
+    return fallback
+  } finally {
+    clearTimeout(timer)
+  }
+}

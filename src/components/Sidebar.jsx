@@ -10,6 +10,9 @@ import {
   X,
   LifeBuoy,
   Download,
+  LogIn,
+  LogOut,
+  User,
 } from 'lucide-react'
 import { useAppStore, sessionToMarkdown } from '@/store/useAppStore.ts'
 import { Brand, PresenceMark } from '@/components/Brand.jsx'
@@ -183,9 +186,12 @@ function SessionRow({ session, active, onSelect }) {
 function SidebarBody({ onClose }) {
   const sessions = useAppStore((s) => s.sessions)
   const activeId = useAppStore((s) => s.activeId)
+  const user = useAppStore((s) => s.user)
   const createSession = useAppStore((s) => s.createSession)
   const selectSession = useAppStore((s) => s.selectSession)
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen)
+  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
+  const logout = useAppStore((s) => s.logout)
   const [query, setQuery] = React.useState('')
 
   const visible = sessions.filter(
@@ -286,18 +292,58 @@ function SidebarBody({ onClose }) {
             </span>
           </span>
         </a>
+        {user ? (
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))]/40 px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[hsl(var(--accent))]/15 text-xs font-semibold text-[hsl(var(--accent))]">
+                {user.name?.[0]?.toUpperCase() || <User className="h-3.5 w-3.5" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[0.78rem] font-medium text-ink">
+                  {user.name}
+                </span>
+                <span className="block truncate text-[0.66rem] text-soft">{user.email}</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                logout()
+                onClose?.()
+              }}
+              title="Log out"
+              aria-label="Log out"
+              className="icon-btn h-7 w-7"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setAuthOpen(true)
+              onClose?.()
+            }}
+            className="mt-2 flex w-full items-center gap-2.5 rounded-xl border border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/[0.08] px-3 py-2 text-left text-[0.78rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--accent))]/[0.15]"
+          >
+            <LogIn className="h-4 w-4 text-[hsl(var(--accent))]" />
+            <span>Log in · remember across chats</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => {
             setSettingsOpen(true)
             onClose?.()
           }}
-          className="mt-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[0.8rem] text-soft transition-colors hover:bg-[hsl(var(--ink))]/5 hover:text-ink"
+          className="mt-1.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[0.8rem] text-soft transition-colors hover:bg-[hsl(var(--ink))]/5 hover:text-ink"
         >
           <SlidersHorizontal className="h-4 w-4" /> Settings
         </button>
         <p className="mt-2 px-3 text-[0.66rem] leading-relaxed text-soft/70">
-          Ocita is an AI companion, not a therapist. Chats stay on this device.
+          Ocita is an AI companion, not a therapist. {user ? 'Synced to your account.' : 'Guest mode on this device.'}
         </p>
       </div>
     </div>

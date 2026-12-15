@@ -4,8 +4,15 @@ import {
   cleanModelReply,
   prepareChatPayload,
 } from '../../shared/companion.js'
-import { predictStudentState } from '../../shared/clef.js'
-import { syncChatTurn } from '../../shared/db.js'
+import { extractStudentMemories, predictStudentState } from '../../shared/clef.js'
+import { readAuthUserFromCookieHeader } from '../../shared/auth.js'
+import {
+  getMemoriesForOwner,
+  getRecentCrossChatContext,
+  ownerKeyFor,
+  syncChatTurn,
+  upsertMemoriesForOwner,
+} from '../../shared/db.js'
 
 export async function onRequestPost(context) {
   try {
@@ -18,12 +25,39 @@ export async function onRequestPost(context) {
     const rawMessages = Array.isArray(body?.messages) ? body.messages : []
     if (!rawMessages.length) return json({ error: 'Invalid messages' }, 400)
 
-    const prediction = await predictStudentState({
-      messages: rawMessages,
-      env: context.env,
-    })
+    const authUser = await readAuthUserFromCookieHeader(
+      context.request.headers.get('cookie') || '',
+      context.env
+    )
+    const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId: body.deviceId })
 
-    const prepared = prepareChatPayload(body, prediction)
+    const [existingMemories, crossChatContext] = await Promise.all([
+      getMemoriesForOwner(context.env, ownerId),
+      getRecentCrossChatContext(context.env, ownerId, body.sessionId),
+    ])
+
+    const [prediction, extractedMemories] = await Promise.all([
+      predictStudentState({ messages: rawMessages, env: context.env }),
+      extractStudentMemories({
+        messages: rawMessages,
+        existingMemories,
+        env: context.env,
+      }),
+    ])
+
+    if (extractedMemories.length && ownerId) {
+      await upsertMemoriesForOwner(context.env, ownerId, extractedMemories)
+    }
+
+    const latestMemories = extractedMemories.length && ownerId
+      ? await getMemoriesForOwner(context.env, ownerId)
+      : existingMemories
+
+    const prepared = prepareChatPayload(body, prediction, {
+      userName: authUser?.name,
+      memories: latestMemories,
+      crossChatContext,
+    })
     if (prepared.error) return json({ error: prepared.error }, 400)
 
     const model = context.env.NVIDIA_MODEL || DEFAULT_NVIDIA_MODEL
@@ -57,7 +91,7 @@ export async function onRequestPost(context) {
 
     const lastUserMsg = [...prepared.messages].reverse().find((m) => m.role === 'user')
     await syncChatTurn(context.env, {
-      deviceId: body.deviceId,
+      ownerId,
       sessionId: body.sessionId,
       title: body.sessionTitle,
       userMessage: lastUserMsg
@@ -87,6 +121,7 @@ export async function onRequestPost(context) {
         options: body.crisis ? [] : prediction.options,
         inviteGame: body.crisis ? 'none' : prediction.inviteGame,
         inviteBreathing: body.crisis ? false : prediction.inviteBreathing,
+        memories: latestMemories,
         predictor: prediction.source,
         provider: 'nvidia',
         model,
