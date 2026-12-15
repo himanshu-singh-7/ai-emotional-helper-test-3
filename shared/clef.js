@@ -6,6 +6,38 @@ export const CLEF_MODEL = 'clef'
 const VALID_MOODS = new Set(['calm', 'anxious', 'low', 'angry', 'hopeful', 'overwhelmed', 'okay'])
 const VALID_APPROACHES = new Set(['listen', 'steady', 'honest'])
 const VALID_GAMES = new Set(['none', 'chess', 'rps', 'quiz'])
+const VALID_REGISTERS = new Set(['casual', 'guarded', 'raw', 'playful'])
+const VALID_EMOJI_POLICIES = new Set(['none', 'mirror_light', 'warm_light'])
+
+const HOT_ANGER_EMOJI_RE = /[🤬😡😠💢😤🖕]/u
+const IRRITATED_EMOJI_RE = /[🙄😒]/u
+const MASKED_EMOJI_RE = /[🙃🫠💀☠️🤡]/u
+const LOW_EMOJI_RE = /[😔😞💔🥀🥺😢😿]/u
+const ANXIOUS_EMOJI_RE = /[😰😨😱🫨🤯😵‍💫]/u
+const EXHAUSTED_EMOJI_RE = /[😮‍💨😩😫]/u
+const HOPEFUL_EMOJI_RE = /[🥹😌✨🎉🙌🫶🤍🫂❤️😊]/u
+const ANY_EMOJI_RE = /\p{Extended_Pictographic}/u
+
+function computeEmojiPolicy({ angerScore, userUsedEmoji, register, mood }) {
+  if (angerScore >= 0.78) return 'none'
+  if (register === 'guarded' && mood === 'angry') return 'none'
+  if (userUsedEmoji) return 'mirror_light'
+  return 'warm_light'
+}
+
+function detectRegister(text, mood, angerScore) {
+  const trimmed = text.trim()
+  if (/\b(chess|rps|rock paper|quiz|trivia|riddle|lol|lmao|haha)\b/i.test(trimmed) && angerScore < 0.45) {
+    return 'playful'
+  }
+  if (trimmed.length <= 24 && /\b(fine|ok|okay|idk|whatever|nothing|nm|good)\b/i.test(trimmed)) {
+    return 'guarded'
+  }
+  if (trimmed.length > 180 || mood === 'anxious' || angerScore >= 0.72) {
+    return 'raw'
+  }
+  return 'casual'
+}
 
 export function getClefKey(env = {}) {
   return (
@@ -31,17 +63,33 @@ function extractJsonObject(text) {
 export function heuristicPredictState(messages) {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
   const lower = lastUser.toLowerCase()
+  const userUsedEmoji = ANY_EMOJI_RE.test(lastUser)
 
-  const angryPatterns =
-    /\b(angry|mad|furious|pissed|hate|annoying|unfair|stupid|idiots?|sick of|fed up|bullshit|wtf|shut up|frustrat|rage|irritat)\b/i
+  const hotAngryPatterns =
+    /\b(angry|mad|furious|pissed|hate|unfair|stupid|idiots?|sick of|fed up|bullshit|wtf|shut up|rage|fuming)\b/i
+  const mildAngryPatterns = /\b(annoying|frustrat|irritat|seriously|unbelievable|ugh|done with)\b/i
   const anxiousPatterns =
-    /\b(anxious|panic|worried|scared|nervous|can't breathe|cant breathe|racing|heart|overthink|freaking out|terrified)\b/i
+    /\b(anxious|panic|worried|scared|nervous|can't breathe|cant breathe|racing|heart|overthink|freaking out|terrified|spiraling)\b/i
   const overwhelmedPatterns =
-    /\b(overwhelmed|too much|drowning|burnout|burnt out|exhausted|piling up|frozen|paralyzed|can't cope|cant cope)\b/i
+    /\b(overwhelmed|too much|drowning|burnout|burnt out|exhausted|piling up|frozen|paralyzed|can't cope|cant cope|cooked|fried|drained)\b/i
   const lowPatterns =
-    /\b(sad|empty|numb|lonely|alone|hopeless|worthless|tired of|crying|depressed|heavy|failed|behind everyone)\b/i
+    /\b(sad|empty|numb|lonely|alone|hopeless|worthless|tired of|crying|depressed|heavy|failed|behind everyone|miss them|heartbroken)\b/i
   const hopefulPatterns =
-    /\b(good news|happy|proud|passed|relief|better today|went well|grateful|excited|hopeful)\b/i
+    /\b(good news|happy|proud|passed|relief|better today|went well|grateful|excited|hopeful|finally)\b/i
+  const maskedPhrasePatterns =
+    /\b(i'?m fine|im fine|it'?s fine|its fine|all good|whatever|idk anymore|haha.*(fail|cooked|crying|dead|broke|tired))\b/i
+
+  const hasHotAnger =
+    hotAngryPatterns.test(lower) ||
+    HOT_ANGER_EMOJI_RE.test(lastUser) ||
+    (lastUser.length > 8 && lastUser === lastUser.toUpperCase() && /[A-Z]/.test(lastUser))
+  const hasMildAnger = mildAngryPatterns.test(lower) || IRRITATED_EMOJI_RE.test(lastUser)
+  const hasMaskedSignal =
+    MASKED_EMOJI_RE.test(lastUser) ||
+    maskedPhrasePatterns.test(lower) ||
+    (/🙂/u.test(lastUser) && /\b(fine|ok|okay|great|sure|whatever)\b/i.test(lower))
+  const hasCryingEmoji = /😭/u.test(lastUser)
+  const cryingAsHumor = hasCryingEmoji && /\b(lol|lmao|bro|fr|dead|cooked)\b/i.test(lower) && !lowPatterns.test(lower)
 
   let mood = 'okay'
   let angerScore = 0.1
@@ -49,28 +97,48 @@ export function heuristicPredictState(messages) {
   let inviteBreathing = false
   let inviteGame = 'none'
   let options = []
+  let subtext = ''
 
-  if (angryPatterns.test(lower) || (lastUser.length > 8 && lastUser === lastUser.toUpperCase() && /[A-Z]/.test(lastUser))) {
+  if (hasHotAnger) {
     mood = 'angry'
-    angerScore = 0.82
+    angerScore = 0.84
     approach = 'listen'
     inviteBreathing = true
-  } else if (overwhelmedPatterns.test(lower)) {
+    subtext = 'heated frustration; wants to feel heard without being lectured'
+  } else if (hasMildAnger) {
+    mood = 'angry'
+    angerScore = 0.58
+    approach = 'listen'
+    subtext = 'simmering irritation or feeling dismissed'
+  } else if (overwhelmedPatterns.test(lower) || ANXIOUS_EMOJI_RE.test(lastUser) && /\b(deadline|exam|work|too much|late)\b/i.test(lower)) {
     mood = 'overwhelmed'
+    angerScore = 0.22
     approach = 'steady'
     inviteBreathing = true
-    options = ['Help me pick one tiny step', 'Just let me vent first', 'Take a quick brain break']
-  } else if (anxiousPatterns.test(lower)) {
+    options = ['Pick one tiny step', 'Just let me vent', 'Quick brain break']
+    subtext = 'mentally overloaded and stuck under too many demands'
+  } else if (anxiousPatterns.test(lower) || ANXIOUS_EMOJI_RE.test(lastUser)) {
     mood = 'anxious'
+    angerScore = 0.18
     approach = 'listen'
     inviteBreathing = true
-    options = ['Stay and talk through it', 'Try a 1-minute breathing reset', 'Play a calm game to distract']
-  } else if (lowPatterns.test(lower)) {
+    options = ['Talk it through', '1-minute breathing reset', 'Calm game distraction']
+    subtext = 'nervous system revved up; needs grounding and smaller horizon'
+  } else if (lowPatterns.test(lower) || LOW_EMOJI_RE.test(lastUser) || (hasCryingEmoji && !cryingAsHumor)) {
     mood = 'low'
+    angerScore = 0.12
     approach = 'listen'
-  } else if (hopefulPatterns.test(lower)) {
+    subtext = 'carrying quiet heaviness or sadness'
+  } else if (hasMaskedSignal || EXHAUSTED_EMOJI_RE.test(lastUser) || cryingAsHumor) {
+    mood = 'overwhelmed'
+    angerScore = 0.25
+    approach = 'listen'
+    subtext = 'using humor, irony, or minimalism to cover real tiredness'
+  } else if (hopefulPatterns.test(lower) || HOPEFUL_EMOJI_RE.test(lastUser)) {
     mood = 'hopeful'
+    angerScore = 0.06
     approach = 'steady'
+    subtext = 'genuine relief or bright spot'
   }
 
   if (/\bchess\b/i.test(lower)) inviteGame = 'chess'
@@ -82,10 +150,18 @@ export function heuristicPredictState(messages) {
     approach = 'honest'
   }
 
+  const register = detectRegister(lastUser, mood, angerScore)
+  const emojiPolicy = computeEmojiPolicy({ angerScore, userUsedEmoji, register, mood })
+
   return {
     mood,
     angerScore,
     approach,
+    register,
+    masked: Boolean(hasMaskedSignal),
+    subtext,
+    emojiPolicy,
+    userUsedEmoji,
     needCheckIn: options.length > 0,
     options,
     inviteGame,
@@ -95,7 +171,7 @@ export function heuristicPredictState(messages) {
 }
 
 /**
- * Uses Experiential Labs `clef` model to automatically predict student mood (especially anger),
+ * Uses Experiential Labs `clef` model to automatically predict student mood (including anger & emoji subtext),
  * decide whether they need listening vs honest friend feedback, and decide when to offer
  * selectable options or invite a game/breathing break.
  */
@@ -109,23 +185,32 @@ export async function predictStudentState({ messages, env = {} }) {
     content: m.content.slice(0, 800),
   }))
 
-  const system = `You are an emotion & intent predictor for Ocita, a calm companion for students.
-Analyze the student's latest message in context and output ONLY a compact JSON object with these exact keys:
+  const system = `You are Clef, the emotional & subtext decision model for Ocita, a human-sounding companion for students.
+Analyze the student's latest message in conversation context—including words, punctuation, texting register, and EMOJIS—and output ONLY a compact JSON object with these exact keys:
 {
   "mood": "calm" | "anxious" | "low" | "angry" | "hopeful" | "overwhelmed" | "okay",
   "angerScore": number between 0 and 1,
   "approach": "listen" | "steady" | "honest",
+  "register": "casual" | "guarded" | "raw" | "playful",
+  "masked": boolean,
+  "subtext": "short 4-12 word read of what is underneath",
+  "emojiPolicy": "none" | "mirror_light" | "warm_light",
   "needCheckIn": boolean,
-  "options": array of 0 to 3 very short clickable student replies (only when a question/choice genuinely helps right now),
+  "options": array of 0 to 3 very short clickable student replies (only when a choice genuinely reduces friction),
   "inviteGame": "none" | "chess" | "rps" | "quiz",
   "inviteBreathing": boolean
 }
 Rules:
-- Detect anger carefully (frustration, resentment, sarcasm, blaming, rage -> mood="angry", angerScore >= 0.65).
-- Choose approach="listen" when student is raw, angry, or exhausted; "honest" only when they are stuck in self-sabotage or asking for a real take; otherwise "steady".
-- Set inviteGame to "chess", "rps", or "quiz" ONLY if the student asks for a game/break OR seems mentally stuck/burnt out/angry and a playful distraction would genuinely help build rapport.
+- Decode emojis accurately:
+  * 🙃 🫠 💀 ☠️ 🤡 or dry 🙂 with "fine/good/lol" often mean masked burnout, dark humor, or quiet overwhelm (masked=true, NOT happy).
+  * 🤬 😡 😠 💢 😤 🙄 😒 signal anger/irritation. Calibrate angerScore: 0.0-0.25 calm, 0.30-0.54 mild edge, 0.55-0.74 clear anger/sarcasm, 0.75-1.0 high heat/rage.
+  * 😭 can mean real grief/distress OR stressed exaggeration ("so cooked 😭")—use surrounding words.
+  * 😰 😨 😱 🫨 🤯 😵‍💫 signal panic/overwhelm; 😔 💔 🥺 😢 signal sadness/low energy; 🫂 🤍 🥹 ✨ signal warmth/relief.
+- Choose approach="listen" when raw, angry, masked, or exhausted; "honest" only when stuck in self-sabotage or asking for a real take; otherwise "steady".
+- emojiPolicy: "none" when angerScore >= 0.78 or very heavy/guarded anger; "mirror_light" when student uses emojis; otherwise "warm_light".
+- Set inviteGame ONLY if they ask for a game/break OR seem burnt out/stuck and a playful distraction would genuinely help.
 - Set inviteBreathing=true when anxiety, panic, overwhelm, or high anger appears.
-- Keep options empty [] unless a quick choice really reduces friction for a tired student.`
+- Keep options empty [] unless a quick choice really helps a tired student.`
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 7000)
@@ -140,7 +225,7 @@ Rules:
       body: JSON.stringify({
         model: CLEF_MODEL,
         temperature: 0.15,
-        max_tokens: 220,
+        max_tokens: 280,
         messages: [
           { role: 'system', content: system },
           ...recent,
@@ -163,6 +248,17 @@ Rules:
           ? 0.75
           : fallback.angerScore
     const approach = VALID_APPROACHES.has(parsed.approach) ? parsed.approach : fallback.approach
+    const register = VALID_REGISTERS.has(parsed.register) ? parsed.register : fallback.register
+    const masked = typeof parsed.masked === 'boolean' ? parsed.masked : fallback.masked
+    const subtext =
+      typeof parsed.subtext === 'string' && parsed.subtext.trim()
+        ? parsed.subtext.trim().slice(0, 120)
+        : fallback.subtext
+    const emojiPolicy = VALID_EMOJI_POLICIES.has(parsed.emojiPolicy)
+      ? angerScore >= 0.78
+        ? 'none'
+        : parsed.emojiPolicy
+      : fallback.emojiPolicy
     const inviteGame = VALID_GAMES.has(parsed.inviteGame) ? parsed.inviteGame : fallback.inviteGame
     const options = Array.isArray(parsed.options)
       ? parsed.options
@@ -175,6 +271,11 @@ Rules:
       mood,
       angerScore,
       approach,
+      register,
+      masked,
+      subtext,
+      emojiPolicy,
+      userUsedEmoji: fallback.userUsedEmoji,
       needCheckIn: Boolean(parsed.needCheckIn && options.length > 0),
       options,
       inviteGame,

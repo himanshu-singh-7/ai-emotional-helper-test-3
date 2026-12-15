@@ -63,26 +63,27 @@ function RichText({ text }) {
 }
 
 function useTypewriter(text, enabled) {
-  const [count, setCount] = React.useState(enabled ? 0 : text.length)
+  const glyphs = React.useMemo(() => Array.from(text), [text])
+  const [count, setCount] = React.useState(enabled ? 0 : glyphs.length)
 
   React.useEffect(() => {
     if (!enabled) {
-      setCount(text.length)
+      setCount(glyphs.length)
       return
     }
-    const duration = Math.min(1400, 420 + text.length * 6)
+    const duration = Math.min(1400, 420 + glyphs.length * 6)
     const start = performance.now()
     let frame
     const step = (now) => {
       const progress = Math.min(1, (now - start) / duration)
-      setCount(Math.floor(progress * text.length))
+      setCount(Math.floor(progress * glyphs.length))
       if (progress < 1) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
-  }, [text, enabled])
+  }, [glyphs, enabled])
 
-  return enabled ? text.slice(0, count) : text
+  return enabled ? glyphs.slice(0, count).join('') : text
 }
 
 const GAME_NAMES = {
