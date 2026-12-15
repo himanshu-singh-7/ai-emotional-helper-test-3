@@ -63,7 +63,7 @@ const HOPEFUL_EMOJI_RE = /[🥹😌✨🎉🙌🫶🤍🫂❤️😊]/u
 const ANY_EMOJI_RE = /\p{Extended_Pictographic}/u
 
 function computeEmojiPolicy({ angerScore, userUsedEmoji, register, mood }) {
-  if (angerScore >= 0.78) return 'none'
+  if (angerScore >= 0.85) return 'none'
   if (register === 'guarded' && mood === 'angry') return 'none'
   if (userUsedEmoji) return 'mirror_light'
   return 'warm_light'
@@ -262,7 +262,7 @@ Rules:
   * Otherwise "none".
 - When wantCanvas is "presentation" or "quiz", keep inviteGame="none" and options=[].
 - Choose approach="listen" when raw, angry, masked, or exhausted; "honest" only when stuck in self-sabotage or asking for a real take; otherwise "steady".
-- emojiPolicy: "none" when angerScore >= 0.78 or very heavy/guarded anger; "mirror_light" when student uses emojis; otherwise "warm_light".
+- emojiPolicy: "none" when angerScore >= 0.85 or very heavy/guarded anger; "mirror_light" when student uses emojis; otherwise "warm_light".
 - Set inviteGame ONLY if wantCanvas="none" AND they ask for a game/break OR seem burnt out/stuck and a playful distraction would genuinely help.
 - Set inviteBreathing=true when anxiety, panic, overwhelm, or high anger appears.
 - Keep options empty [] unless a quick choice really helps a tired student.`
@@ -310,7 +310,7 @@ Rules:
         ? parsed.subtext.trim().slice(0, 120)
         : fallback.subtext
     const emojiPolicy = VALID_EMOJI_POLICIES.has(parsed.emojiPolicy)
-      ? angerScore >= 0.78
+      ? angerScore >= 0.85
         ? 'none'
         : parsed.emojiPolicy
       : fallback.emojiPolicy

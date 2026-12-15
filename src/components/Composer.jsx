@@ -184,7 +184,7 @@ export function Composer() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={busy || processing || pendingAttachments.length >= MAX_ATTACHMENTS}
+              disabled={processing || pendingAttachments.length >= MAX_ATTACHMENTS}
               aria-label="Upload file or screenshot"
               title="Attach screenshot, PDF, notes, or code"
               className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink disabled:opacity-45"
@@ -210,25 +210,23 @@ export function Composer() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !composing) {
                   e.preventDefault()
-                  submit()
+                  if (canSend) submit()
                 }
               }}
               placeholder={
-                busy
-                  ? 'Ocita is reading…'
-                  : dragging
-                    ? 'Drop screenshot, PDF, or notes here…'
-                    : 'Write what is on your mind, or drop notes/slides…'
+                dragging
+                  ? 'Drop screenshot, PDF, or notes here…'
+                  : 'Write what is on your mind, or drop notes/slides…'
               }
               aria-label="Message Ocita"
-              className="overlay-scroll max-h-[180px] min-h-[2.5rem] flex-1 resize-none bg-transparent px-1.5 py-2 text-[0.9375rem] leading-relaxed text-ink outline-none placeholder:text-muted-ink disabled:opacity-60"
-              disabled={busy}
+              className="overlay-scroll max-h-[180px] min-h-[2.5rem] flex-1 resize-none bg-transparent px-1.5 py-2 text-[0.9375rem] leading-relaxed text-ink outline-none placeholder:text-muted-ink"
             />
             <button
               type="button"
               onClick={submit}
               disabled={!canSend}
-              aria-label="Send message"
+              aria-label={busy ? 'Ocita is replying — ready to send once finished' : 'Send message'}
+              title={busy ? 'Ocita is replying — finish typing and send once ready' : 'Send message'}
               className={cn(
                 'press-scale mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150',
                 canSend
@@ -242,12 +240,18 @@ export function Composer() {
 
           <div className="flex items-center justify-between gap-3 px-2.5 pb-0.5 pt-1">
             <p className="hidden text-[0.75rem] text-muted-ink sm:block">
-              <span className="kbd mr-1">Enter</span> send
-              <span className="mx-1.5">·</span>
-              <span className="kbd mr-1">Shift</span> + <span className="kbd mx-1">Enter</span> new
-              line
-              <span className="mx-1.5">·</span>
-              <span>Attach PDF, notes, or image</span>
+              {busy ? (
+                <span>Ocita is replying — keep typing your next thought</span>
+              ) : (
+                <>
+                  <span className="kbd mr-1">Enter</span> send
+                  <span className="mx-1.5">·</span>
+                  <span className="kbd mr-1">Shift</span> + <span className="kbd mx-1">Enter</span> new
+                  line
+                  <span className="mx-1.5">·</span>
+                  <span>Attach PDF, notes, or image</span>
+                </>
+              )}
             </p>
             {draft.length > 1200 && (
               <span className="ml-auto font-mono text-[0.75rem] tabular-nums text-muted-ink">

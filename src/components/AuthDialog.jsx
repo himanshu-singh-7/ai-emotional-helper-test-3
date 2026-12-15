@@ -9,12 +9,13 @@ import { cn } from '@/lib/utils'
 
 export function AuthDialog() {
   const open = useAppStore((s) => s.authOpen)
+  const authMode = useAppStore((s) => s.authMode)
   const setOpen = useAppStore((s) => s.setAuthOpen)
   const deviceId = useAppStore((s) => s.deviceId)
   const setUser = useAppStore((s) => s.setUser)
   const hydrateFromServer = useAppStore((s) => s.hydrateFromServer)
 
-  const [mode, setMode] = React.useState('login')
+  const [mode, setMode] = React.useState(authMode || 'login')
   const [name, setName] = React.useState('')
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
@@ -22,11 +23,13 @@ export function AuthDialog() {
   const [error, setError] = React.useState(null)
 
   React.useEffect(() => {
-    if (!open) {
+    if (open) {
+      setMode(authMode || 'login')
+    } else {
       setError(null)
       setBusy(false)
     }
-  }, [open])
+  }, [open, authMode])
 
   const submit = async (e) => {
     e.preventDefault()

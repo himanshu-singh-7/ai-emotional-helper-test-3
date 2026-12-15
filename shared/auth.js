@@ -17,7 +17,7 @@ export function isAuthConfigured(env = {}) {
   return getAuthSecret(env).length >= 16
 }
 
-function toBase64Url(bytes) {
+export function toBase64Url(bytes) {
   let binary = ''
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   for (let i = 0; i < arr.length; i++) {
@@ -26,7 +26,7 @@ function toBase64Url(bytes) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-function fromBase64Url(str) {
+export function fromBase64Url(str) {
   const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)
   const binary = atob(padded)
   const bytes = new Uint8Array(binary.length)
@@ -107,8 +107,8 @@ async function importHmacKey(secret) {
   )
 }
 
-export async function signSessionToken(payload, secret) {
-  const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECS
+export async function signSessionToken(payload, secret, ttlSeconds = SESSION_MAX_AGE_SECS) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds
   const body = toBase64Url(encoder.encode(JSON.stringify({ ...payload, exp })))
   const key = await importHmacKey(secret)
   const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(body))
@@ -130,7 +130,7 @@ export async function verifySessionToken(token, secret) {
     if (!valid) return null
 
     const decoded = JSON.parse(decoder.decode(fromBase64Url(body)))
-    if (!decoded?.sub || !decoded?.exp) return null
+    if (!decoded?.exp) return null
     if (decoded.exp < Math.floor(Date.now() / 1000)) return null
     return decoded
   } catch {

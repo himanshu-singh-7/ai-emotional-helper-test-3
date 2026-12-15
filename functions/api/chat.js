@@ -6,10 +6,11 @@ import {
   prepareChatPayload,
 } from '../../shared/companion.js'
 import { extractStudentMemories, predictStudentState } from '../../shared/clef.js'
-import { readAuthUserFromCookieHeader } from '../../shared/auth.js'
+import { isAuthConfigured, readAuthUserFromCookieHeader } from '../../shared/auth.js'
 import {
   getMemoriesForOwner,
   getRecentCrossChatContext,
+  isTursoConfigured,
   ownerKeyFor,
   syncChatTurn,
   upsertMemoriesForOwner,
@@ -30,6 +31,9 @@ export async function onRequestPost(context) {
       context.request.headers.get('cookie') || '',
       context.env
     )
+    if (!authUser && isAuthConfigured(context.env) && isTursoConfigured(context.env)) {
+      return json({ error: 'Please log in or create an account to chat with Ocita.' }, 401)
+    }
     const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId: body.deviceId })
 
     const [existingMemories, crossChatContext] = await Promise.all([

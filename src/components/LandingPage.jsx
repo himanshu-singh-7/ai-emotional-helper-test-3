@@ -19,8 +19,8 @@ const HOW_PILLARS = [
   },
   {
     Icon: ShieldCheck,
-    title: 'Memory you can inspect or erase',
-    copy: 'Start as a guest in your browser, or sign in so Ocita remembers your name and courses across chats—and delete individual notes anytime.',
+    title: 'Private student account & memory',
+    copy: 'Log in or create a free student account so Ocita remembers your name and courses across chats—and delete individual notes anytime.',
   },
 ]
 
@@ -119,7 +119,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
             {!user && (
               <button
                 type="button"
-                onClick={onOpenAuth}
+                onClick={() => onOpenAuth('login')}
                 className="hidden h-9 rounded-md px-3 text-[0.8125rem] text-[#9aa5b8] transition-colors duration-150 hover:text-[#eef2f7] sm:inline-flex sm:items-center"
               >
                 Log in
@@ -131,7 +131,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
               onClick={() => onEnterChat('')}
               className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#eef2f7] px-3.5 text-[0.8125rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
             >
-              <span>{user ? 'Open Ocita' : 'Start talking'}</span>
+              <span>{user ? 'Open Ocita' : 'Sign up & talk'}</span>
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </motion.button>
           </div>

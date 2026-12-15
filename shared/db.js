@@ -51,6 +51,15 @@ export async function ensureSchema(db) {
             updated_at INTEGER NOT NULL
           )`,
           `CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)`,
+          `CREATE TABLE IF NOT EXISTS oauth_accounts (
+            provider TEXT NOT NULL,
+            provider_user_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            email TEXT,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (provider, provider_user_id)
+          )`,
+          `CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_accounts(user_id)`,
           `CREATE TABLE IF NOT EXISTS sessions (
             id TEXT PRIMARY KEY,
             device_id TEXT NOT NULL,
@@ -189,6 +198,66 @@ export async function createUser(env, { email, name, passwordHash }) {
   })
 
   return { id, email: cleanEmail, name: cleanName, createdAt: now }
+}
+
+export async function findOrCreateOAuthUser(env, { provider, providerUserId, email, name }) {
+  const db = getDb(env)
+  if (!db) throw new Error('Database not configured')
+  await ensureSchema(db)
+
+  const cleanProvider = String(provider || '').trim().toLowerCase()
+  const cleanProviderId = String(providerUserId || '').trim()
+  const cleanEmail = String(email || '').toLowerCase().trim()
+  const cleanName = (String(name || '').trim() || cleanEmail.split('@')[0] || 'Student').slice(0, 60)
+  const now = Date.now()
+
+  const existingLink = await db.execute({
+    sql: `SELECT user_id FROM oauth_accounts WHERE provider = ? AND provider_user_id = ? LIMIT 1`,
+    args: [cleanProvider, cleanProviderId],
+  })
+  const linkedUserId = existingLink.rows[0]?.user_id
+  if (linkedUserId) {
+    const user = await findUserById(env, String(linkedUserId))
+    if (user) return { user, isNew: false }
+  }
+
+  const existingByEmail = cleanEmail ? await findUserByEmail(env, cleanEmail) : null
+  if (existingByEmail) {
+    await db.execute({
+      sql: `INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(provider, provider_user_id) DO UPDATE SET
+              user_id = excluded.user_id,
+              email = excluded.email`,
+      args: [cleanProvider, cleanProviderId, existingByEmail.id, cleanEmail, now],
+    })
+    return {
+      user: {
+        id: existingByEmail.id,
+        email: existingByEmail.email,
+        name: existingByEmail.name,
+        createdAt: existingByEmail.createdAt,
+      },
+      isNew: false,
+    }
+  }
+
+  const user = await createUser(env, {
+    email: cleanEmail,
+    name: cleanName,
+    passwordHash: '',
+  })
+
+  await db.execute({
+    sql: `INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email, created_at)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(provider, provider_user_id) DO UPDATE SET
+            user_id = excluded.user_id,
+            email = excluded.email`,
+    args: [cleanProvider, cleanProviderId, user.id, cleanEmail, now],
+  })
+
+  return { user, isNew: true }
 }
 
 /**

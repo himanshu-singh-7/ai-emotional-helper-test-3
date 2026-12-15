@@ -1,4 +1,4 @@
-import { readAuthUserFromCookieHeader } from '../shared/auth.js'
+import { isAuthConfigured, readAuthUserFromCookieHeader } from '../shared/auth.js'
 import {
   clearMemoriesForOwner,
   clearOwnerInDb,
@@ -18,6 +18,9 @@ export default async function handler(req, res) {
 
   try {
     const authUser = await readAuthUserFromCookieHeader(req.headers?.cookie || '', process.env)
+    if (!authUser && isAuthConfigured(process.env)) {
+      return res.status(401).json({ error: 'Please log in first.' })
+    }
 
     if (req.method === 'GET') {
       const deviceId = typeof req.query?.deviceId === 'string' ? req.query.deviceId.trim() : ''

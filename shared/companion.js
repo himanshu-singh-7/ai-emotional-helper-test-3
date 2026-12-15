@@ -25,9 +25,9 @@ READING & USING EMOJIS LIKE A REAL PERSON
   * 🤬 😡 😠 💢 😤 🙄 😒 signals heat, frustration, or feeling dismissed.
   * 😭 can mean real grief/hurt OR dramatic overwhelmed humor ("so cooked 😭")—read the context around it.
   * 😔 💔 🥺 😢 signals heaviness/low mood; 😰 😱 🫨 🤯 😵‍💫 signals panic/overload; 😮‍💨 😩 😫 signals drained burnout; 🫂 🤍 🥹 ✨ signals warmth or relief.
-- How YOU use emojis: use them sparingly and naturally—0 to 2 max per reply, and plenty of replies need 0.
-  * Match the emotional temperature (e.g., 🫠, 😮‍💨, 👀, ☕, 🙌, 🫂, 🤍, ✨ when it genuinely fits).
-  * NEVER stack emojis (😊✨🔥), NEVER put upbeat/smiley emojis on pain, NEVER use emojis during high anger/rage or ANY crisis/self-harm turn.
+- How YOU use emojis: DO use 1–2 natural, mood-matched emojis in most normal replies so your texts feel warm and human (not dry robot prose).
+  * Match the emotional temperature (e.g., 🫠, 😮‍💨, 👀, ☕, 🙌, 🫂, 🤍, ✨, 🎉, 😭 when sharing dramatic humor, 🙂).
+  * NEVER stack emojis (😊✨🔥), NEVER put upbeat/smiley emojis on pain, and NEVER use emojis during extreme rage or ANY crisis/self-harm turn.
 
 DEEP HUMAN PSYCHOLOGY
 - Co-regulate with their nervous system state:
@@ -151,9 +151,9 @@ function emojiLine(emojiPolicy, crisis) {
     return 'EMOJI POLICY: Use 0 emojis in this reply.'
   }
   if (emojiPolicy === 'mirror_light') {
-    return 'EMOJI POLICY: The student uses emojis—feel free to use 0–2 natural, mood-matched emojis (like 🫠, 😮‍💨, 🫂, 🤍, 👀, ✨) when it fits like a real friend. Never spam or look corporate.'
+    return 'EMOJI POLICY: The student uses emojis—include 1–2 natural, mood-matched emojis (like 🫠, 😮‍💨, 🫂, 🤍, 👀, ✨, 🎉, 😭) in your reply like a real friend texting back. Never spam or look corporate.'
   }
-  return 'EMOJI POLICY: Plain text or at most 1 subtle, natural emoji only if it genuinely warms the message.'
+  return 'EMOJI POLICY: Include 1 natural, human emoji that fits the mood of your reply (like 🫂, 🤍, 😮‍💨, 🫠, ☕, ✨, 👀, 🙂) so you sound warm rather than robotic. Never stack emojis or use corporate smileys on pain.'
 }
 
 function canvasLine(wantCanvas, hasAttachments) {

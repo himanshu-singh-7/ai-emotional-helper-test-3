@@ -79,6 +79,7 @@ export interface AppState {
   user: AuthUser | null
   authChecked: boolean
   authOpen: boolean
+  authMode: 'login' | 'signup'
   sessions: ChatSession[]
   activeId: string | null
   prefs: Preferences
@@ -123,7 +124,7 @@ export interface AppState {
   recordGameWin: (game: GameId) => void
   setSettingsOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
-  setAuthOpen: (open: boolean) => void
+  setAuthOpen: (open: boolean, mode?: 'login' | 'signup') => void
   setUser: (user: AuthUser | null) => void
   setMemories: (memories: MemoryItem[]) => void
   deleteMemory: (memoryId: string) => void
@@ -194,6 +195,7 @@ export const useAppStore = create<AppState>()(
       user: null,
       authChecked: false,
       authOpen: false,
+      authMode: 'login',
       sessions: [],
       activeId: null,
       prefs: defaultPreferences,
@@ -390,7 +392,11 @@ export const useAppStore = create<AppState>()(
 
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
 
-      setAuthOpen: (open) => set({ authOpen: open }),
+      setAuthOpen: (open, mode) =>
+        set((state) => ({
+          authOpen: open,
+          authMode: mode ?? state.authMode,
+        })),
 
       setUser: (user) => set({ user }),
 
@@ -420,6 +426,9 @@ export const useAppStore = create<AppState>()(
           memories: [],
           gameStats: { chessWins: 0, rpsWins: 0, quizWins: 0 },
           draft: '',
+          pendingAttachments: [],
+          canvasOpen: false,
+          activeCanvasId: null,
           typingFor: null,
           isFocusMode: false,
           lastError: null,

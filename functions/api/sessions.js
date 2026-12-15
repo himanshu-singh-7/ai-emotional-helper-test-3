@@ -1,4 +1,4 @@
-import { readAuthUserFromCookieHeader } from '../../shared/auth.js'
+import { isAuthConfigured, readAuthUserFromCookieHeader } from '../../shared/auth.js'
 import {
   clearMemoriesForOwner,
   clearOwnerInDb,
@@ -19,6 +19,9 @@ export async function onRequestGet(context) {
     context.request.headers.get('cookie') || '',
     context.env
   )
+  if (!authUser && isAuthConfigured(context.env)) {
+    return json({ error: 'Please log in first.' }, 401)
+  }
   const url = new URL(context.request.url)
   const deviceId = (url.searchParams.get('deviceId') || '').trim()
   const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId })
@@ -35,6 +38,9 @@ export async function onRequestPost(context) {
     context.request.headers.get('cookie') || '',
     context.env
   )
+  if (!authUser && isAuthConfigured(context.env)) {
+    return json({ error: 'Please log in first.' }, 401)
+  }
   const body = await context.request.json()
   const deviceId = typeof body?.deviceId === 'string' ? body.deviceId.trim() : ''
   const ownerId = ownerKeyFor({ userId: authUser?.id, deviceId })
