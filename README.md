@@ -1,5 +1,8 @@
 # Ocita — an ai friend for students 
 
+<img width="1328" height="598" alt="image" src="https://github.com/user-attachments/assets/52f18a18-a5d1-4b36-93f4-8ef22fdf2f32" />
+
+
 Ocita is a ccalm ai friend and emotional helper of  students.
 
 Built with React, Tailwind CSS, Framer Motion and Zustand. Deployed on *vercel + tusro**, with nvidia_nim for ai api .
