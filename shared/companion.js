@@ -292,8 +292,9 @@ if (api.sceneIndex === 0) {
 \`\`\`
 </canvas>
 Rules for programmatic video:
-- Design 4 to 6 well-paced scenes (4–8 seconds each, ~20–35s total) with clear, friendly captions.
-- Write real, working, self-contained JavaScript inside \`\`\`js ... \`\`\` that branches on \`api.sceneIndex\` (0, 1, 2, ...) and animates every scene genuinely using \`api.sp\`, \`api.sub(api.sp, a, b)\`, \`api.easeOut(...)\`, \`ctx\`, diagrams, math plots, particles, bars, graphs, arrows, or step-by-step geometry/code traces specific to the requested subject!
+- Design 4 to 14 well-paced scenes: ~30–60s (5–8 scenes) for quick concepts, or 8–14 scenes (~90–120s / 2 minutes) when asked for a deep, thorough, or 2-minute explanation. Each scene can run 4–15s with clear, spoken-style captions.
+- Write real, working, self-contained JavaScript inside \`\`\`js ... \`\`\` that branches cleanly on \`api.sceneIndex\` (0, 1, 2, ...) and animates every scene genuinely using \`api.sp\`, \`api.sub(api.sp, a, b)\`, \`api.easeOut(...)\`, \`ctx\`, diagrams, math plots, particles, bars, graphs, arrows, or step-by-step geometry/code traces specific to the requested subject!
+- Keep code modular (helper functions for repeated diagrams/steps) so long 1–2 minute videos stay clean and fit comfortably within output limits.
 - Keep all coordinates inside 1280x720 with generous padding (x: 80..1200, y: 120..620) so nothing overlaps or clips. Never leave any scene blank or static.
 - Do NOT use window, document, fetch, eval, or external libraries—only ctx, api, and Math.`
   }
@@ -558,7 +559,7 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
   const maxTokens = crisis
     ? 520
     : wantCanvas === 'video'
-      ? 5600
+      ? 8000
       : wantCanvas !== 'none'
         ? 2800
         : messageLength === 'concise'
@@ -897,16 +898,16 @@ export function extractCanvasArtifact(replyText) {
       const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : []
       const scenes = rawScenes
         .filter((s) => s && (s.title || s.caption))
-        .slice(0, 12)
+        .slice(0, 24)
         .map((s, idx) => {
           const rawDur = Number(s.duration)
           const duration =
-            Number.isFinite(rawDur) && rawDur > 0 ? Math.max(2, Math.min(30, Math.round(rawDur))) : 5
+            Number.isFinite(rawDur) && rawDur > 0 ? Math.max(2, Math.min(60, Math.round(rawDur))) : 5
           return {
             id: String(s.id || `s${idx + 1}`).slice(0, 32),
             title: String(s.title || `Scene ${idx + 1}`).trim().slice(0, 120),
             duration,
-            caption: s.caption ? String(s.caption).trim().slice(0, 360) : '',
+            caption: s.caption ? String(s.caption).trim().slice(0, 420) : '',
           }
         })
 
@@ -924,7 +925,7 @@ export function extractCanvasArtifact(replyText) {
 
       const rawCode = extractedCode || (typeof parsed.code === 'string' ? parsed.code.trim() : '')
       const title = String(parsed.title || normalizedScenes[0].title || 'Explainer Video').slice(0, 120)
-      const code = (rawCode || synthesizeFallbackVideoCode(title, normalizedScenes)).slice(0, 32000)
+      const code = (rawCode || synthesizeFallbackVideoCode(title, normalizedScenes)).slice(0, 48000)
 
       artifact = {
         id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,

@@ -314,7 +314,15 @@ export function MessageBubble({
                 {message.artifact.type === 'presentation'
                   ? `Presentation · ${message.artifact.slides?.length || 0} slides`
                   : message.artifact.type === 'video'
-                    ? `Programmatic Video · ${message.artifact.scenes?.length || 0} scenes · ${message.artifact.scenes?.reduce((a, s) => a + (Number(s.duration) || 5), 0) || 0}s`
+                    ? (() => {
+                        const sec =
+                          message.artifact.scenes?.reduce((a, s) => a + (Number(s.duration) || 5), 0) || 0
+                        const durLabel =
+                          sec >= 60
+                            ? `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
+                            : `${sec}s`
+                        return `Programmatic Video · ${message.artifact.scenes?.length || 0} scenes · ${durLabel}`
+                      })()
                     : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
               </p>
             </div>

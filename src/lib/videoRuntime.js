@@ -76,7 +76,7 @@ export function buildSceneTimeline(scenes = []) {
   let cursor = 0
   const list = (Array.isArray(scenes) ? scenes : []).map((s, index) => {
     const rawDur = Number(s?.duration)
-    const duration = Number.isFinite(rawDur) && rawDur > 0 ? Math.max(2, Math.min(30, rawDur)) : 5
+    const duration = Number.isFinite(rawDur) && rawDur > 0 ? Math.max(2, Math.min(60, rawDur)) : 5
     const start = cursor
     const end = start + duration
     cursor = end

@@ -51,7 +51,12 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
   const [activeCode, setActiveCode] = React.useState(artifact?.code || '')
   const [runtimeError, setRuntimeError] = React.useState(null)
   const [copiedCode, setCopiedCode] = React.useState(false)
-  const [exportState, setExportState] = React.useState({ active: false, pct: 0, error: '' })
+  const [exportState, setExportState] = React.useState({
+    active: false,
+    pct: 0,
+    remainingSec: 0,
+    error: '',
+  })
 
   const canvasRef = React.useRef(null)
   const stageRef = React.useRef(null)
@@ -303,7 +308,12 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
       recorder.onstop = resolve
     })
 
-    setExportState({ active: true, pct: 0, error: '' })
+    setExportState({
+      active: true,
+      pct: 0,
+      remainingSec: Math.ceil(timeline.totalDuration),
+      error: '',
+    })
     recorder.start(200)
 
     const total = timeline.totalDuration
@@ -316,6 +326,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
       setExportState({
         active: true,
         pct: Math.min(99, Math.round((t / (total || 1)) * 100)),
+        remainingSec: Math.max(0, Math.ceil(total - t)),
         error: '',
       })
       await new Promise((r) => setTimeout(r, stepMs))
@@ -341,7 +352,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
       URL.revokeObjectURL(url)
     }
 
-    setExportState({ active: false, pct: 0, error: '' })
+    setExportState({ active: false, pct: 0, remainingSec: 0, error: '' })
   }
 
   const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -459,13 +470,19 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
                 : exportWebmVideo
             }
             disabled={Boolean(runtimeError)}
-            title="Render and download WebM video"
+            title={
+              exportState.active
+                ? 'Click to cancel WebM export'
+                : 'Render and download WebM video'
+            }
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] px-2 text-[0.75rem] font-medium text-ink transition-colors hover:bg-[hsl(var(--surface-2))] disabled:opacity-45"
           >
             {exportState.active ? (
               <>
                 <Loader2 className="h-3 w-3 animate-spin text-[hsl(var(--accent))]" />
-                <span className="font-mono tabular-nums">{exportState.pct}%</span>
+                <span className="font-mono tabular-nums">
+                  {exportState.pct}% · {formatClock(exportState.remainingSec)}
+                </span>
               </>
             ) : (
               <>

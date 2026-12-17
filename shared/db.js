@@ -586,7 +586,7 @@ export async function syncChatTurn(
             ? assistantMessage.inviteGame
             : null,
           assistantMessage.inviteBreathing ? 1 : 0,
-          assistantMessage.artifact ? JSON.stringify(assistantMessage.artifact).slice(0, 64000) : null,
+          assistantMessage.artifact ? JSON.stringify(assistantMessage.artifact).slice(0, 120000) : null,
           assistantMessage.thinking ? String(assistantMessage.thinking).slice(0, 12000) : null,
           assistantMessage.at || now + 1,
         ],
