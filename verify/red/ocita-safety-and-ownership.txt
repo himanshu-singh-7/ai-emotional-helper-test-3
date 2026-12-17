@@ -1,0 +1,36 @@
+# made by 100x verify mutate
+# command: node verify/ocita-safety-check.mjs
+# defect: shared/safety.js:29 condition: typeof text !== 'string' || !text.trim() becomes true
+# exit: 1
+# digest: c38ca86fa7d6142e
+FAIL  ocita-safety-and-ownership. a planted defect made the check fail at shared/safety.js:29: condition: typeof text !== 'string' || !text.trim() becomes true (exit 1)
+Model Ocita crisis safety, helpline backstop, and session ownership. 72 states, 396 transitions, deepest path 3.
+Exhaustive. Every reachable state was visited, so a pass is a proof for this model and these bounds.
+  assumes exercises real detectCrisisFromTurn, prepareChatPayload, cleanModelReply, and sessionBelongsToOwner
+  assumes candidate turns cover calm, unflagged crisis, attachment crisis, and severe reply containing emergency
+  assumes single session lifecycle, without concurrent network requests
+  assumes every step that stays possible is eventually taken (strong fairness)
+  assumes sendTurn is not asked which fields it pins: all fields are deterministically computed from real shared modules
+  assumes sendTurn may set crisisPromptActive to anything the invariants allow: computed directly from prepareChatPayload systemPrompt
+  assumes sendTurn may set canvasDisabled to anything the invariants allow: computed directly from prepareChatPayload systemPrompt
+  assumes sendTurn may set distractionsDisabled to anything the invariants allow: computed directly from prepareChatPayload systemPrompt
+  assumes sendTurn may set helplinePresent to anything the invariants allow: computed directly from cleanModelReply output
+  assumes checkOwnership is not asked which fields it pins: ownerAllowed is checked directly against OWNER_CASES
+pass  inv:crisis-activates-server-prompt-and-disables-canvas. 72 states checked, exhaustive
+pass  inv:severe-always-has-concrete-helpline. 72 states checked, exhaustive
+pass  inv:cross-owner-denied. 72 states checked, exhaustive
+pass  guard:sendTurn. 360 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+FAIL  post:sendTurn. crisisFlag matches expected crisis state (and 143 more). Steps: sendTurn("crisis_no_flag").
+pass  pinned:sendTurn. left out on purpose: all fields are deterministically computed from real shared modules
+pass  values:sendTurn. tried ["calm","crisis_no_flag","crisis_attachment","severe_emergency_word","crisis_multimodal"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:checkOwnership. 360 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:checkOwnership. 180 transitions checked, exhaustive
+pass  pinned:checkOwnership. left out on purpose: ownerAllowed is checked directly against OWNER_CASES
+pass  values:checkOwnership. tried ["same_user","other_user","same_device","legacy_device","empty_owner"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:closeSession. 72 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:closeSession. 36 transitions checked, exhaustive
+pass  pinned:closeSession. phase pinned. Each was asked against up to 7 other values, a sample and not a proof
+pass  pure. no apply changed its input
+pass  deadlock. every state has a step or is a stopping point, exhaustive
+pass  coverage. every step was possible somewhere, 3 of 3
+pass  live:session-can-close. holds from 36 states under strong fairness, exhaustive

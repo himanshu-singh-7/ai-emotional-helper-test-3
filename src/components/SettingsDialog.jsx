@@ -103,15 +103,15 @@ export function SettingsDialog() {
       className="max-w-xl"
     >
       <div className="divide-y divide-[hsl(var(--ink))]/[0.08]">
-        <Row title="Theme" hint="Night is softer for late-night conversations.">
+        <Row title="Theme" hint="Switch between Morning (white) and Night (black).">
           <div className="w-[10rem]">
             <Segmented
               label="Theme"
               value={prefs.theme}
               onChange={(theme) => setPreferences({ theme })}
               options={[
+                { value: 'paper', label: 'Morning' },
                 { value: 'night', label: 'Night' },
-                { value: 'paper', label: 'Daylight' },
               ]}
             />
           </div>

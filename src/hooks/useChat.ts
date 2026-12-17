@@ -40,20 +40,64 @@ async function requestReply(
   state.setTypingFor(sessionId)
   state.setError(null)
 
-  try {
-    const res = await sendChatMessage({
-      messages: historyFor(sessionId),
-      attachments: attachments.length ? toAttachmentPayloads(attachments) : undefined,
-      deviceId: state.deviceId,
-      sessionId,
-      sessionTitle: session.title,
-      lastUserMessageId,
+  let streamMsgId: string | null = null
+  let accThinking = ''
+  let accReply = ''
+
+  const ensureStreamMessage = (stage: 'thinking' | 'writing' | 'canvas') => {
+    if (streamMsgId) return streamMsgId
+    streamMsgId = useAppStore.getState().addMessage(sessionId, {
+      role: 'assistant',
+      content: '',
+      thinking: '',
       mood: session.mood,
-      pacing: state.prefs.pacing,
-      messageLength: state.prefs.messageLength,
-      crisis,
-      severe,
+      streaming: true,
+      streamStage: stage,
+      streamed: true,
     })
+    return streamMsgId
+  }
+
+  try {
+    const res = await sendChatMessage(
+      {
+        messages: historyFor(sessionId),
+        attachments: attachments.length ? toAttachmentPayloads(attachments) : undefined,
+        deviceId: state.deviceId,
+        sessionId,
+        sessionTitle: session.title,
+        lastUserMessageId,
+        mood: session.mood,
+        pacing: state.prefs.pacing,
+        messageLength: state.prefs.messageLength,
+        crisis,
+        severe,
+      },
+      {
+        onStatus: (stage) => {
+          if (stage === 'canvas') {
+            const id = ensureStreamMessage('canvas')
+            useAppStore.getState().updateMessage(sessionId, id, { streamStage: 'canvas' })
+          }
+        },
+        onThinking: (delta) => {
+          accThinking += delta
+          const id = ensureStreamMessage('thinking')
+          useAppStore.getState().updateMessage(sessionId, id, {
+            thinking: accThinking,
+            streamStage: 'thinking',
+          })
+        },
+        onReply: (delta) => {
+          accReply += delta
+          const id = ensureStreamMessage('writing')
+          useAppStore.getState().updateMessage(sessionId, id, {
+            content: accReply,
+            streamStage: 'writing',
+          })
+        },
+      }
+    )
 
     const nextMood =
       res.mood && VALID_MOODS.has(res.mood as Mood) ? (res.mood as Mood) : session.mood
@@ -65,20 +109,37 @@ async function requestReply(
       useAppStore.getState().setMemories(res.memories)
     }
 
-    useAppStore.getState().addMessage(sessionId, {
-      role: 'assistant',
+    const finalPatch = {
       content: res.reply,
+      thinking: res.thinking || (accThinking.trim() || undefined),
       mood: nextMood,
       options: res.options?.length ? res.options : undefined,
       inviteGame: res.inviteGame && res.inviteGame !== 'none' ? res.inviteGame : undefined,
       inviteBreathing: Boolean(res.inviteBreathing),
       artifact: res.artifact ?? null,
-    })
+      streaming: false,
+      streamStage: undefined,
+    }
+
+    if (streamMsgId) {
+      useAppStore.getState().updateMessage(sessionId, streamMsgId, finalPatch)
+    } else {
+      useAppStore.getState().addMessage(sessionId, {
+        role: 'assistant',
+        ...finalPatch,
+      })
+    }
 
     if (res.artifact) {
       useAppStore.getState().openCanvas(res.artifact.id)
     }
   } catch (error) {
+    if (streamMsgId) {
+      useAppStore.getState().updateMessage(sessionId, streamMsgId, {
+        streaming: false,
+        streamStage: undefined,
+      })
+    }
     useAppStore.getState().setError(
       (error as Error)?.message || 'Ocita could not answer right now.'
     )
@@ -163,9 +224,11 @@ export function useChat() {
     if (!session?.messages.length) return
 
     const lastUser = [...session.messages].reverse().find((m) => m.role === 'user')
-    const { detected, severe } = lastUser
+    const screened = lastUser
       ? detectCrisis(lastUser.content)
       : { detected: false, severe: false }
+    const detected = Boolean(lastUser?.crisis || screened.detected)
+    const severe = detected && screened.severe
 
     await requestReply(session.id, lastUser?.id, detected, severe)
   }, [])

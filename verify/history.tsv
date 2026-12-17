@@ -1,0 +1,13 @@
+ts	id	event	commit	hash	note	result
+2026-12-16T08:22:55Z	ocita-safety-and-ownership	add	39f0712	f25834f0823c64b3	Server detects crisis text and attachments independently, severe replies always include 988/116 123/findahelpline.com, and cross-owner session writes are denied	unchecked
+2026-12-16T08:22:55Z	ocita-safety-and-ownership	run	39f0712	f25834f0823c64b3	exit 0, 0.2 s	holds
+2026-12-16T08:23:07Z	ocita-safety-and-ownership	mutate	39f0712	f25834f0823c64b3	killed 2, survived 38, invalid 0. 40 planted of 1526 possible, seed 1. Report in verify/mutation/ocita-safety-and-ownership.txt	killed 2 of 40
+2026-12-16T08:24:41Z	ocita-safety-and-ownership	run	39f0712	f25834f0823c64b3	exit 1, 0.3 s	broken
+2026-12-16T08:26:28Z	ocita-safety-and-ownership	run	39f0712	f25834f0823c64b3	exit 0, 0.3 s	holds
+2026-12-16T08:26:42Z	ocita-safety-and-ownership	mutate	39f0712	f25834f0823c64b3	killed 36, survived 20, invalid 0. 56 planted. Report in verify/mutation/ocita-safety-and-ownership.txt	killed 36 of 56
+2026-12-16T08:59:35Z	ocita-safety-and-ownership	run	39f0712	665a4411b81d0ac3	exit 0, 0.2 s	holds
+2026-12-16T08:59:35Z	ocita-safety-and-ownership	sync	39f0712	665a4411b81d0ac3	Updated companion.js with guidanceLine, thinkingRubricLine, searchContextLine, and unclosed think tag strip; safety invariants remain intact.	holds
+2026-12-16T08:59:36Z	ocita-guidance-and-search	add	39f0712	4d6891cc0d64adb8	Rupture overrides challenge into repair, high-heat defers non-acute pushback, search results sanitize URLs/HTML and stay off during crisis, and think blocks strip cleanly	unchecked
+2026-12-16T08:59:36Z	ocita-guidance-and-search	run	39f0712	4d6891cc0d64adb8	exit 1, 0.1 s	broken
+2026-12-16T09:00:33Z	ocita-guidance-and-search	run	39f0712	4d6891cc0d64adb8	exit 0, 0.1 s	holds
+2026-12-16T09:00:39Z	ocita-guidance-and-search	mutate	39f0712	4d6891cc0d64adb8	killed 5, survived 35, invalid 0. 40 planted of 255 possible, seed 1. Report in verify/mutation/ocita-guidance-and-search.txt	killed 5 of 40

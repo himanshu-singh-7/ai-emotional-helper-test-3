@@ -2,6 +2,7 @@ import React from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Check,
+  Clapperboard,
   Copy,
   Download,
   ListChecks,
@@ -18,6 +19,8 @@ import {
   presentationToMarkdown,
 } from '@/components/canvas/PresentationView.jsx'
 import { QuizRunnerView, quizToMarkdown } from '@/components/canvas/QuizRunnerView.jsx'
+import { VideoCanvasView } from '@/components/canvas/VideoCanvasView.jsx'
+import { videoToHtml, videoToMarkdown } from '@/lib/videoRuntime.js'
 import { EASE_OUT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
@@ -59,7 +62,9 @@ export function CanvasPanel() {
     const md =
       activeArtifact.type === 'presentation'
         ? presentationToMarkdown(activeArtifact)
-        : quizToMarkdown(activeArtifact)
+        : activeArtifact.type === 'video'
+          ? videoToMarkdown(activeArtifact)
+          : quizToMarkdown(activeArtifact)
     try {
       await navigator.clipboard.writeText(md)
       setCopied(true)
@@ -81,6 +86,12 @@ export function CanvasPanel() {
       triggerDownload(
         `${slug || 'presentation'}.html`,
         presentationToHtml(activeArtifact),
+        'text/html;charset=utf-8'
+      )
+    } else if (activeArtifact.type === 'video') {
+      triggerDownload(
+        `${slug || 'explainer-video'}.html`,
+        videoToHtml(activeArtifact),
         'text/html;charset=utf-8'
       )
     } else {
@@ -115,6 +126,11 @@ export function CanvasPanel() {
                     <Presentation className="h-3.5 w-3.5" strokeWidth={1.7} />
                     <span>Slides</span>
                   </>
+                ) : activeArtifact.type === 'video' ? (
+                  <>
+                    <Clapperboard className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    <span>Video</span>
+                  </>
                 ) : (
                   <>
                     <ListChecks className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -147,7 +163,9 @@ export function CanvasPanel() {
                 title={
                   activeArtifact.type === 'presentation'
                     ? 'Download HTML slides'
-                    : 'Download quiz Markdown'
+                    : activeArtifact.type === 'video'
+                      ? 'Download standalone HTML video player'
+                      : 'Download quiz Markdown'
                 }
                 aria-label="Download artifact"
                 className="icon-btn h-8 w-8"
@@ -196,6 +214,8 @@ export function CanvasPanel() {
                 >
                   {art.type === 'presentation' ? (
                     <Presentation className="h-3 w-3" />
+                  ) : art.type === 'video' ? (
+                    <Clapperboard className="h-3 w-3" />
                   ) : (
                     <ListChecks className="h-3 w-3" />
                   )}
@@ -209,6 +229,14 @@ export function CanvasPanel() {
           <div className="min-h-0 flex-1">
             {activeArtifact.type === 'presentation' ? (
               <PresentationView
+                artifact={activeArtifact}
+                onAskOcita={(prefix) => {
+                  setDraft(prefix)
+                  document.getElementById('ocita-composer')?.focus()
+                }}
+              />
+            ) : activeArtifact.type === 'video' ? (
+              <VideoCanvasView
                 artifact={activeArtifact}
                 onAskOcita={(prefix) => {
                   setDraft(prefix)

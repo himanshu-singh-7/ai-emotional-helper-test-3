@@ -56,6 +56,10 @@ export interface Message {
   inviteBreathing?: boolean
   attachments?: MessageAttachmentMeta[]
   artifact?: CanvasArtifact | null
+  thinking?: string
+  streaming?: boolean
+  streamStage?: 'thinking' | 'writing' | 'canvas'
+  streamed?: boolean
 }
 
 export interface ChatSession {
@@ -142,7 +146,7 @@ export const DEFAULT_TITLE = 'New conversation'
 const defaultPreferences: Preferences = {
   pacing: 'normal',
   messageLength: 'balanced',
-  theme: 'night',
+  theme: 'paper',
   textSize: 'md',
   reduceMotion: false,
 }
@@ -517,17 +521,22 @@ export const useAppStore = create<AppState>()(
         deviceId: state.deviceId,
         sessions: state.sessions.slice(0, 60).map((s) => ({
           ...s,
-          messages: s.messages.map((m) =>
-            m.attachments?.length
+          messages: s.messages.map((m) => {
+            const clean = {
+              ...m,
+              streaming: undefined,
+              streamStage: undefined,
+            }
+            return m.attachments?.length
               ? {
-                  ...m,
+                  ...clean,
                   attachments: m.attachments.map((a) => ({
                     ...a,
                     dataUrl: a.dataUrl && a.dataUrl.length <= 120_000 ? a.dataUrl : undefined,
                   })),
                 }
-              : m
-          ),
+              : clean
+          }),
         })),
         activeId: state.activeId,
         prefs: state.prefs,

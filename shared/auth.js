@@ -1,9 +1,31 @@
 const COOKIE_NAME = 'ocita_session'
 const SESSION_MAX_AGE_SECS = 60 * 60 * 24 * 30 // 30 days
 const PBKDF2_ITERATIONS = 100000
+const LOCAL_DEV_SESSION_SECRET = 'ocita-local-dev-session-secret-fallback'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const USERNAME_RE = /^[a-z0-9._-]{2,64}$/
+
+export const DEFAULT_ADMIN_ACCOUNT = Object.freeze({
+  id: 'usr_admin',
+  email: 'admin',
+  name: 'Admin',
+  passwordHash:
+    'pbkdf2$100000$labNaX8WvHVCpl4GfvOp-Q$fydQekOIB_sbwpHUQtawbt0ul1foRCV3M9jX8C8RmSc',
+})
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
+
+export function isValidEmail(value) {
+  return typeof value === 'string' && EMAIL_RE.test(value.trim().toLowerCase())
+}
+
+export function isValidLoginIdentifier(value) {
+  if (typeof value !== 'string') return false
+  const clean = value.trim().toLowerCase()
+  return EMAIL_RE.test(clean) || USERNAME_RE.test(clean)
+}
 
 export function getAuthSecret(env = {}) {
   return (
@@ -15,6 +37,23 @@ export function getAuthSecret(env = {}) {
 
 export function isAuthConfigured(env = {}) {
   return getAuthSecret(env).length >= 16
+}
+
+export function getSessionSecret(env = {}) {
+  const configured = getAuthSecret(env)
+  return configured.length >= 16 ? configured : LOCAL_DEV_SESSION_SECRET
+}
+
+export async function authenticateBuiltinAdmin(identifier, password) {
+  if (typeof identifier !== 'string' || typeof password !== 'string') return null
+  if (identifier.trim().toLowerCase() !== DEFAULT_ADMIN_ACCOUNT.email) return null
+  const ok = await verifyPassword(password, DEFAULT_ADMIN_ACCOUNT.passwordHash)
+  if (!ok) return null
+  return {
+    id: DEFAULT_ADMIN_ACCOUNT.id,
+    email: DEFAULT_ADMIN_ACCOUNT.email,
+    name: DEFAULT_ADMIN_ACCOUNT.name,
+  }
 }
 
 export function toBase64Url(bytes) {
@@ -180,7 +219,7 @@ export function buildClearSessionCookie(isHttps = true) {
 }
 
 export async function readAuthUserFromCookieHeader(cookieHeader, env = {}) {
-  const secret = getAuthSecret(env)
+  const secret = getSessionSecret(env)
   if (!secret) return null
   const cookies = parseCookies(cookieHeader)
   const token = cookies[COOKIE_NAME]

@@ -1,0 +1,95 @@
+$ node verify/ocita-safety-check.mjs
+mutate ocita-safety-and-ownership
+files shared/safety.js
+planted 56 edits, every one this command can make here.
+killed    36. The check failed on a planted defect.
+survived  20. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     36 of 56 caught of the defects that ran, 64.3%.
+
+survivors. Each is a defect the check did not notice.
+  shared/safety.js:29  condition: typeof text !== 'string' || !text.trim() becomes false
+  shared/safety.js:29  operand: delete typeof text !== 'string' ||
+  shared/safety.js:29  operand: delete || !text.trim()
+  shared/safety.js:29  logic: || becomes &&
+  shared/safety.js:30  boolean: false becomes true
+  shared/safety.js:30  boolean: false becomes true
+  shared/safety.js:42  logic: && becomes ||
+  shared/safety.js:45  condition: lastUser becomes true
+  shared/safety.js:48  condition: Array.isArray(lastUser.content) becomes true
+  shared/safety.js:50  logic: && becomes ||
+  shared/safety.js:58  logic: && becomes ||
+  shared/safety.js:58  logic: && becomes ||
+  shared/safety.js:74  word: 'UK' becomes 'string'
+  shared/safety.js:74  word: 'UK' becomes 'user'
+  shared/safety.js:74  word: 'UK' becomes 'text'
+  shared/safety.js:74  word: 'UK' becomes 'Anywhere'
+  shared/safety.js:80  word: 'Anywhere' becomes 'string'
+  shared/safety.js:80  word: 'Anywhere' becomes 'user'
+  shared/safety.js:80  word: 'Anywhere' becomes 'text'
+  shared/safety.js:80  word: 'Anywhere' becomes 'UK'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    shared/safety.js:29  condition: typeof text !== 'string' || !text.trim() becomes true. exit 1
+  survived  shared/safety.js:29  condition: typeof text !== 'string' || !text.trim() becomes false
+  survived  shared/safety.js:29  operand: delete typeof text !== 'string' ||
+  survived  shared/safety.js:29  operand: delete || !text.trim()
+  killed    shared/safety.js:29  compare: !== becomes ===. exit 1
+  killed    shared/safety.js:29  word: 'string' becomes 'user'. exit 1
+  killed    shared/safety.js:29  word: 'string' becomes 'text'. exit 1
+  killed    shared/safety.js:29  word: 'string' becomes 'UK'. exit 1
+  killed    shared/safety.js:29  word: 'string' becomes 'Anywhere'. exit 1
+  survived  shared/safety.js:29  logic: || becomes &&
+  survived  shared/safety.js:30  boolean: false becomes true
+  survived  shared/safety.js:30  boolean: false becomes true
+  killed    shared/safety.js:33  logic: && becomes ||. exit 1
+  survived  shared/safety.js:42  logic: && becomes ||
+  killed    shared/safety.js:42  compare: === becomes !==. exit 1
+  killed    shared/safety.js:42  word: 'user' becomes 'string'. exit 1
+  killed    shared/safety.js:42  word: 'user' becomes 'text'. exit 1
+  killed    shared/safety.js:42  word: 'user' becomes 'UK'. exit 1
+  killed    shared/safety.js:42  word: 'user' becomes 'Anywhere'. exit 1
+  survived  shared/safety.js:45  condition: lastUser becomes true
+  killed    shared/safety.js:45  condition: lastUser becomes false. exit 1
+  killed    shared/safety.js:46  condition: typeof lastUser.content === 'string' becomes true. exit 1
+  killed    shared/safety.js:46  condition: typeof lastUser.content === 'string' becomes false. exit 1
+  killed    shared/safety.js:46  compare: === becomes !==. exit 1
+  killed    shared/safety.js:46  word: 'string' becomes 'user'. exit 1
+  killed    shared/safety.js:46  word: 'string' becomes 'text'. exit 1
+  killed    shared/safety.js:46  word: 'string' becomes 'UK'. exit 1
+  killed    shared/safety.js:46  word: 'string' becomes 'Anywhere'. exit 1
+  survived  shared/safety.js:48  condition: Array.isArray(lastUser.content) becomes true
+  killed    shared/safety.js:48  condition: Array.isArray(lastUser.content) becomes false. exit 1
+  killed    shared/safety.js:50  compare: === becomes !==. exit 1
+  killed    shared/safety.js:50  word: 'text' becomes 'string'. exit 1
+  killed    shared/safety.js:50  word: 'text' becomes 'user'. exit 1
+  killed    shared/safety.js:50  word: 'text' becomes 'UK'. exit 1
+  killed    shared/safety.js:50  word: 'text' becomes 'Anywhere'. exit 1
+  survived  shared/safety.js:50  logic: && becomes ||
+  killed    shared/safety.js:50  compare: === becomes !==. exit 1
+  killed    shared/safety.js:50  word: 'string' becomes 'user'. exit 1
+  killed    shared/safety.js:50  word: 'string' becomes 'text'. exit 1
+  killed    shared/safety.js:50  word: 'string' becomes 'UK'. exit 1
+  killed    shared/safety.js:50  word: 'string' becomes 'Anywhere'. exit 1
+  survived  shared/safety.js:58  logic: && becomes ||
+  killed    shared/safety.js:58  compare: === becomes !==. exit 1
+  killed    shared/safety.js:58  word: 'string' becomes 'user'. exit 1
+  killed    shared/safety.js:58  word: 'string' becomes 'text'. exit 1
+  killed    shared/safety.js:58  word: 'string' becomes 'UK'. exit 1
+  killed    shared/safety.js:58  word: 'string' becomes 'Anywhere'. exit 1
+  survived  shared/safety.js:58  logic: && becomes ||
+  survived  shared/safety.js:74  word: 'UK' becomes 'string'
+  survived  shared/safety.js:74  word: 'UK' becomes 'user'
+  survived  shared/safety.js:74  word: 'UK' becomes 'text'
+  survived  shared/safety.js:74  word: 'UK' becomes 'Anywhere'
+  survived  shared/safety.js:80  word: 'Anywhere' becomes 'string'
+  survived  shared/safety.js:80  word: 'Anywhere' becomes 'user'
+  survived  shared/safety.js:80  word: 'Anywhere' becomes 'text'
+  survived  shared/safety.js:80  word: 'Anywhere' becomes 'UK'

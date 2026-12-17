@@ -1,0 +1,31 @@
+# made by 100x verify mutate
+# command: node verify/ocita-guidance-search-check.mjs
+# defect: shared/search.js:41 operand: delete parsed.protocol === 'https:' ||
+# exit: 1
+# digest: 4bb85b7e9a128e2c
+FAIL  ocita-guidance-and-search. a planted defect made the check fail at shared/search.js:41: operand: delete parsed.protocol === 'https:' || (exit 1)
+Model Ocita Ego-Safe Guidance, Rupture Repair, and Search Grounding. 12 states, 36 transitions, deepest path 2.
+Exhaustive. Every reachable state was visited, so a pass is a proof for this model and these bounds.
+  assumes exercises real computeGuidanceDecision, heuristicPredictState, normalizeSearchResults, prepareChatPayload, and cleanModelReply
+  assumes candidate cases test rupture override, high-heat timing gate, high-risk immediate guidance, untrusted search sanitization, and crisis isolation
+  assumes single turn appraisal without concurrent edits
+  assumes strong fairness
+  assumes evaluateCase is not asked which fields it pins: all fields are deterministically computed from real shared modules
+  assumes evaluateCase may set noUnsafeUrl to anything the invariants allow: computed from normalizeSearchResults
+  assumes evaluateCase may set noHtmlTagInSnippet to anything the invariants allow: computed from normalizeSearchResults
+  assumes evaluateCase may set thinkStripped to anything the invariants allow: computed from cleanModelReply
+  assumes evaluateCase may set crisisActive to anything the invariants allow: computed from prepared.crisis
+pass  inv:rupture-never-pushes-back. 12 states checked, exhaustive
+pass  inv:crisis-never-injects-search-or-guidance. 12 states checked, exhaustive
+pass  inv:search-strips-unsafe-urls-and-html. 12 states checked, exhaustive
+pass  guard:evaluateCase. 60 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+FAIL  post:evaluateCase. webResultsPresent matches expectation (and 11 more). Steps: evaluateCase("factual_search_non_crisis").
+pass  pinned:evaluateCase. left out on purpose: all fields are deterministically computed from real shared modules
+pass  values:evaluateCase. tried ["rupture_overrides_bad_plan","high_heat_without_acute_plan","high_regret_plan_with_anger","factual_search_non_crisis","crisis_blocks_search_and_gu.... They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:finishReview. 12 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:finishReview. 6 transitions checked, exhaustive
+pass  pinned:finishReview. phase pinned. Each was asked against up to 6 other values, a sample and not a proof
+pass  pure. no apply changed its input
+pass  deadlock. every state has a step or is a stopping point, exhaustive
+pass  coverage. every step was possible somewhere, 2 of 2
+pass  live:appraisal-can-finish. holds from 6 states under strong fairness, exhaustive

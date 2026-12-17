@@ -14,6 +14,7 @@ import { AuthDialog } from '@/components/AuthDialog.jsx'
 import { PresenceMark } from '@/components/Brand.jsx'
 import { LandingPage } from '@/components/LandingPage.jsx'
 import { CanvasPanel } from '@/components/CanvasPanel.jsx'
+import { ThemeToggle } from '@/components/ThemeToggle.jsx'
 import { EASE_OUT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
@@ -49,13 +50,13 @@ export function App() {
 
   React.useEffect(() => {
     const root = document.documentElement
-    const useDark = view === 'landing' || prefs.theme === 'night'
+    const useDark = prefs.theme === 'night'
     root.classList.toggle('dark', useDark)
     root.style.colorScheme = useDark ? 'dark' : 'light'
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', useDark ? '#0b0e14' : '#f7f6f2')
-  }, [prefs.theme, view])
+      ?.setAttribute('content', useDark ? '#0b0e14' : '#ffffff')
+  }, [prefs.theme])
 
   const openChatRoom = React.useCallback(
     (prefillDraft = '') => {
@@ -148,6 +149,9 @@ export function App() {
             )}
           >
             <BackgroundField mood={null} />
+            <div className="fixed right-5 top-5 z-20">
+              <ThemeToggle />
+            </div>
             <div className="relative z-10 w-full max-w-md rounded-2xl border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] p-7 text-center shadow-lift">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[hsl(var(--accent))]/12 text-[hsl(var(--accent))]">
                 <PresenceMark size={26} />

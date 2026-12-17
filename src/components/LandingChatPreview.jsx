@@ -122,21 +122,29 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                 transformStyle: 'preserve-3d',
               }
         }
-        className="overflow-hidden rounded-2xl border border-white/[0.11] bg-[#101520] shadow-[0_32px_80px_-20px_rgba(0,0,0,0.75)] will-change-transform"
+        className="overflow-hidden rounded-2xl border border-[hsl(var(--ink))]/[0.11] bg-white shadow-[0_28px_70px_-20px_rgba(15,23,42,0.16)] will-change-transform dark:border-white/[0.11] dark:bg-[#101520] dark:shadow-[0_32px_80px_-20px_rgba(0,0,0,0.75)]"
       >
         {/* Window chrome */}
-        <div className="flex h-12 items-center justify-between border-b border-white/[0.08] bg-[#0d111a] px-4">
+        <div className="flex h-12 items-center justify-between border-b border-[hsl(var(--ink))]/[0.08] bg-[#f8fafc] px-4 dark:border-white/[0.08] dark:bg-[#0d111a]">
           <div className="flex items-center gap-2.5">
-            <PresenceMark size={20} className="text-[#6ba8ea]" alive={!disabled} />
-            <span className="text-[0.8125rem] font-medium text-[#eef2f7]">Ocita</span>
-            <span className="hidden text-[0.75rem] text-[#7c879b] sm:inline">·</span>
-            <span className="hidden text-[0.75rem] text-[#98a3b8] sm:inline">
+            <PresenceMark
+              size={20}
+              className="text-[#2563eb] dark:text-[#6ba8ea]"
+              alive={!disabled}
+            />
+            <span className="text-[0.8125rem] font-medium text-[#151c28] dark:text-[#eef2f7]">
+              Ocita
+            </span>
+            <span className="hidden text-[0.75rem] text-[#94a3b8] dark:text-[#7c879b] sm:inline">
+              ·
+            </span>
+            <span className="hidden text-[0.75rem] text-[#526075] dark:text-[#98a3b8] sm:inline">
               {thread.label}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#151c2b] px-2.5 py-1 text-[0.75rem] text-[#b4bfd2]">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.09] bg-white px-2.5 py-1 text-[0.75rem] text-[#475569] dark:border-white/[0.08] dark:bg-[#151c2b] dark:text-[#b4bfd2]">
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: `hsl(${thread.moodColor})` }}
@@ -147,7 +155,7 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={() => onOpenChat(thread.starterDraft)}
-              className="inline-flex h-7 items-center gap-1 rounded-md bg-[#6ba8ea] px-2.5 text-[0.75rem] font-medium text-[#08101c] transition-opacity duration-150 hover:opacity-90"
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-[#2563eb] px-2.5 text-[0.75rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#6ba8ea] dark:text-[#08101c]"
             >
               <span>Try live</span>
               <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -157,8 +165,10 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
 
         {/* App body: sidebar + chat */}
         <div className="grid md:grid-cols-[220px_1fr]">
-          <aside className="hidden border-r border-white/[0.08] bg-[#0c1018] p-3 md:flex md:flex-col">
-            <p className="px-2 pb-2 text-[0.75rem] font-medium text-[#7c879b]">Tonight</p>
+          <aside className="hidden border-r border-[hsl(var(--ink))]/[0.08] bg-[#f8fafc] p-3 dark:border-white/[0.08] dark:bg-[#0c1018] md:flex md:flex-col">
+            <p className="px-2 pb-2 text-[0.75rem] font-medium text-[#64748b] dark:text-[#7c879b]">
+              Tonight
+            </p>
             <div className="space-y-1">
               {SAMPLE_THREADS.slice(0, 3).map((item, idx) => (
                 <button
@@ -168,27 +178,30 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                   className={cn(
                     'flex w-full flex-col rounded-md px-2.5 py-2 text-left transition-colors duration-150',
                     idx === 0
-                      ? 'bg-white/[0.07] text-[#eef2f7]'
-                      : 'text-[#98a3b8] hover:bg-white/[0.04] hover:text-[#eef2f7]'
+                      ? 'bg-[hsl(var(--ink))]/[0.07] text-[#151c28] dark:bg-white/[0.07] dark:text-[#eef2f7]'
+                      : 'text-[#526075] hover:bg-[hsl(var(--ink))]/[0.04] hover:text-[#151c28] dark:text-[#98a3b8] dark:hover:bg-white/[0.04] dark:hover:text-[#eef2f7]'
                   )}
                 >
                   <span className="truncate text-[0.8125rem] font-medium">{item.label}</span>
-                  <span className="mt-0.5 font-mono text-[0.75rem] tabular-nums text-[#6d788c]">
+                  <span className="mt-0.5 font-mono text-[0.75rem] tabular-nums text-[#64748b] dark:text-[#6d788c]">
                     {item.time}
                   </span>
                 </button>
               ))}
             </div>
 
-            <div className="mt-auto space-y-1.5 border-t border-white/[0.08] pt-3">
-              <div className="flex items-center gap-2 px-2 py-1 text-[0.75rem] text-[#98a3b8]">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[#7c879b]" strokeWidth={1.5} />
+            <div className="mt-auto space-y-1.5 border-t border-[hsl(var(--ink))]/[0.08] pt-3 dark:border-white/[0.08]">
+              <div className="flex items-center gap-2 px-2 py-1 text-[0.75rem] text-[#526075] dark:text-[#98a3b8]">
+                <SlidersHorizontal
+                  className="h-3.5 w-3.5 text-[#64748b] dark:text-[#7c879b]"
+                  strokeWidth={1.5}
+                />
                 <span>Slow pacing · Brief</span>
               </div>
             </div>
           </aside>
 
-          <div className="flex flex-col justify-between bg-[#101520] p-4 sm:p-6">
+          <div className="flex flex-col justify-between bg-white p-4 dark:bg-[#101520] sm:p-6">
             <div className="space-y-5">
               {/* Student message */}
               <motion.div
@@ -197,7 +210,7 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                 transition={{ duration: 0.35, delay: 0.16, ease: EASE_OUT }}
                 className="flex justify-end"
               >
-                <div className="max-w-[85%] rounded-xl rounded-br-sm border border-white/[0.08] bg-[#182030] px-4 py-2.5 text-[0.875rem] leading-relaxed text-[#eef2f7]">
+                <div className="max-w-[85%] rounded-xl rounded-br-sm border border-[hsl(var(--ink))]/[0.08] bg-[#f1f5f9] px-4 py-2.5 text-[0.875rem] leading-relaxed text-[#151c28] dark:border-white/[0.08] dark:bg-[#182030] dark:text-[#eef2f7]">
                   {thread.student}
                 </div>
               </motion.div>
@@ -209,17 +222,19 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                 transition={{ duration: 0.4, delay: 0.3, ease: EASE_OUT }}
                 className="flex gap-3"
               >
-                <span className="mt-0.5 shrink-0 text-[#6ba8ea]">
+                <span className="mt-0.5 shrink-0 text-[#2563eb] dark:text-[#6ba8ea]">
                   <PresenceMark size={24} animateOnMount />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex items-center gap-2">
-                    <span className="text-[0.8125rem] font-medium text-[#eef2f7]">Ocita</span>
-                    <span className="font-mono text-[0.75rem] tabular-nums text-[#6d788c]">
+                    <span className="text-[0.8125rem] font-medium text-[#151c28] dark:text-[#eef2f7]">
+                      Ocita
+                    </span>
+                    <span className="font-mono text-[0.75rem] tabular-nums text-[#64748b] dark:text-[#6d788c]">
                       {thread.time}
                     </span>
                   </div>
-                  <p className="text-[0.875rem] leading-[1.68] text-[#d6dfec]">
+                  <p className="text-[0.875rem] leading-[1.68] text-[#283244] dark:text-[#d6dfec]">
                     {thread.ocita}
                   </p>
                   <motion.div
@@ -234,7 +249,7 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                         type="button"
                         whileTap={{ scale: 0.97 }}
                         onClick={() => onOpenChat(opt)}
-                        className="rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#d6dfec] transition-colors duration-150 hover:border-white/25 hover:text-white"
+                        className="rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[#f8fafc] px-3 py-1.5 text-[0.75rem] text-[#334155] transition-colors duration-150 hover:border-[hsl(var(--ink))]/[0.24] hover:text-[#151c28] dark:border-white/[0.1] dark:bg-[#151c2b] dark:text-[#d6dfec] dark:hover:border-white/25 dark:hover:text-white"
                       >
                         {opt}
                       </motion.button>
@@ -243,9 +258,12 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                       type="button"
                       whileTap={{ scale: 0.97 }}
                       onClick={() => onOpenChat('Can we do a 1-minute breathing reset?')}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#6ba8ea]/30 bg-[#6ba8ea]/10 px-3 py-1.5 text-[0.75rem] font-medium text-[#eef2f7] transition-colors duration-150 hover:bg-[#6ba8ea]/20"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#2563eb]/25 bg-[#2563eb]/[0.08] px-3 py-1.5 text-[0.75rem] font-medium text-[#151c28] transition-colors duration-150 hover:bg-[#2563eb]/15 dark:border-[#6ba8ea]/30 dark:bg-[#6ba8ea]/10 dark:text-[#eef2f7] dark:hover:bg-[#6ba8ea]/20"
                     >
-                      <Wind className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
+                      <Wind
+                        className="h-3.5 w-3.5 text-[#2563eb] dark:text-[#6ba8ea]"
+                        strokeWidth={1.5}
+                      />
                       <span>1-min breathing pause</span>
                     </motion.button>
                   </motion.div>
@@ -254,11 +272,11 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
             </div>
 
             {/* Interactive composer bar */}
-            <div className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-white/[0.1] bg-[#0c1018] px-3 py-2">
+            <div className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[#f8fafc] px-3 py-2 dark:border-white/[0.1] dark:bg-[#0c1018]">
               <button
                 type="button"
                 onClick={() => onOpenChat('')}
-                className="flex-1 text-left text-[0.8125rem] text-[#7c879b] transition-colors duration-150 hover:text-[#b4bfd2]"
+                className="flex-1 text-left text-[0.8125rem] text-[#64748b] transition-colors duration-150 hover:text-[#151c28] dark:text-[#7c879b] dark:hover:text-[#b4bfd2]"
               >
                 Write what is on your mind…
               </button>
@@ -267,7 +285,7 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                 whileTap={{ scale: 0.95 }}
                 onClick={() => onOpenChat(thread.starterDraft)}
                 aria-label="Open composer in Ocita"
-                className="flex h-7 w-7 items-center justify-center rounded-md bg-[#6ba8ea] text-[#08101c]"
+                className="flex h-7 w-7 items-center justify-center rounded-md bg-[#2563eb] text-white dark:bg-[#6ba8ea] dark:text-[#08101c]"
               >
                 <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
               </motion.button>
@@ -296,21 +314,21 @@ export function InteractiveChatShowcase({ onOpenChat }) {
               className={cn(
                 'relative flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors duration-150 lg:w-full',
                 isSelected
-                  ? 'border-[#6ba8ea]/40 text-[#eef2f7]'
-                  : 'border-white/[0.08] bg-[#0e121b] text-[#98a3b8] hover:border-white/20 hover:text-[#eef2f7]'
+                  ? 'border-[#2563eb]/40 text-[#151c28] dark:border-[#6ba8ea]/40 dark:text-[#eef2f7]'
+                  : 'border-[hsl(var(--ink))]/[0.08] bg-[#f8fafc] text-[#526075] hover:border-[hsl(var(--ink))]/20 hover:text-[#151c28] dark:border-white/[0.08] dark:bg-[#0e121b] dark:text-[#98a3b8] dark:hover:border-white/20 dark:hover:text-[#eef2f7]'
               )}
             >
               {isSelected && (
                 <motion.span
                   layoutId="showcase-active-tab"
                   transition={SPRING_SNAPPY}
-                  className="absolute inset-0 rounded-lg bg-[#131926]"
+                  className="absolute inset-0 rounded-lg bg-white shadow-soft dark:bg-[#131926] dark:shadow-none"
                   aria-hidden="true"
                 />
               )}
               <div className="relative z-10">
                 <p className="text-[0.875rem] font-medium">{item.label}</p>
-                <p className="mt-0.5 flex items-center gap-1.5 text-[0.75rem] text-[#7c879b]">
+                <p className="mt-0.5 flex items-center gap-1.5 text-[0.75rem] text-[#64748b] dark:text-[#7c879b]">
                   <span
                     className="h-1.5 w-1.5 rounded-full"
                     style={{ backgroundColor: `hsl(${item.moodColor})` }}
@@ -318,7 +336,7 @@ export function InteractiveChatShowcase({ onOpenChat }) {
                   <span>{item.mood}</span>
                 </p>
               </div>
-              <span className="relative z-10 font-mono text-[0.75rem] tabular-nums text-[#6d788c]">
+              <span className="relative z-10 font-mono text-[0.75rem] tabular-nums text-[#64748b] dark:text-[#6d788c]">
                 {item.time}
               </span>
             </button>
@@ -331,12 +349,12 @@ export function InteractiveChatShowcase({ onOpenChat }) {
         <motion.div
           animate={{ y: 0, rotateX: 1.5 }}
           transition={SPRING_GENTLE}
-          className="pointer-events-none absolute -inset-x-3 -bottom-3 top-3 hidden rounded-2xl border border-white/[0.05] bg-[#0d111a] sm:block"
+          className="pointer-events-none absolute -inset-x-3 -bottom-3 top-3 hidden rounded-2xl border border-[hsl(var(--ink))]/[0.06] bg-[#f8fafc] dark:border-white/[0.05] dark:bg-[#0d111a] sm:block"
           style={{ transform: 'translateZ(-24px)' }}
           aria-hidden="true"
         />
 
-        <div className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#111622] p-5 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.65)] sm:p-7">
+        <div className="relative overflow-hidden rounded-2xl border border-[hsl(var(--ink))]/[0.1] bg-white p-5 shadow-[0_24px_60px_-16px_rgba(15,23,42,0.12)] dark:border-white/[0.1] dark:bg-[#111622] dark:shadow-[0_24px_60px_-16px_rgba(0,0,0,0.65)] sm:p-7">
           <AnimatePresence mode="wait">
             <motion.div
               key={active.id}
@@ -345,14 +363,14 @@ export function InteractiveChatShowcase({ onOpenChat }) {
               exit={{ opacity: 0, y: -6, scale: 0.992, filter: 'blur(2px)' }}
               transition={{ duration: 0.24, ease: EASE_OUT }}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[hsl(var(--ink))]/[0.08] pb-4 dark:border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
-                  <PresenceMark size={22} className="text-[#6ba8ea]" />
-                  <span className="text-[0.875rem] font-medium text-[#eef2f7]">
+                  <PresenceMark size={22} className="text-[#2563eb] dark:text-[#6ba8ea]" />
+                  <span className="text-[0.875rem] font-medium text-[#151c28] dark:text-[#eef2f7]">
                     {active.label}
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#161d2c] px-2.5 py-1 text-[0.75rem] text-[#b4bfd2]">
+                <span className="inline-flex items-center gap-2 rounded-md border border-[hsl(var(--ink))]/[0.08] bg-[#f8fafc] px-2.5 py-1 text-[0.75rem] text-[#475569] dark:border-white/[0.08] dark:bg-[#161d2c] dark:text-[#b4bfd2]">
                   <span
                     className="h-1.5 w-1.5 rounded-full"
                     style={{ backgroundColor: `hsl(${active.moodColor})` }}
@@ -363,37 +381,43 @@ export function InteractiveChatShowcase({ onOpenChat }) {
 
               <div className="mt-5 space-y-5">
                 <div className="flex justify-end">
-                  <div className="max-w-[85%] rounded-xl rounded-br-sm border border-white/[0.08] bg-[#182030] px-4 py-3 text-[0.9375rem] leading-relaxed text-[#eef2f7]">
+                  <div className="max-w-[85%] rounded-xl rounded-br-sm border border-[hsl(var(--ink))]/[0.08] bg-[#f1f5f9] px-4 py-3 text-[0.9375rem] leading-relaxed text-[#151c28] dark:border-white/[0.08] dark:bg-[#182030] dark:text-[#eef2f7]">
                     {active.student}
                   </div>
                 </div>
 
                 <div className="flex gap-3">
-                  <span className="mt-0.5 shrink-0 text-[#6ba8ea]">
+                  <span className="mt-0.5 shrink-0 text-[#2563eb] dark:text-[#6ba8ea]">
                     <PresenceMark size={24} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[0.9375rem] leading-[1.72] text-[#d6dfec]">
+                    <p className="text-[0.9375rem] leading-[1.72] text-[#283244] dark:text-[#d6dfec]">
                       {active.ocita}
                     </p>
                     <div className="mt-4 flex flex-wrap items-center gap-2">
                       {active.options.map((opt) => (
                         <span
                           key={opt}
-                          className="rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#c2cde0]"
+                          className="rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[#f8fafc] px-3 py-1.5 text-[0.75rem] text-[#334155] dark:border-white/[0.1] dark:bg-[#151c2b] dark:text-[#c2cde0]"
                         >
                           {opt}
                         </span>
                       ))}
                       {active.inviteGame && (
-                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#6ba8ea]/30 bg-[#6ba8ea]/10 px-3 py-1.5 text-[0.75rem] text-[#eef2f7]">
-                          <Gamepad2 className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#2563eb]/25 bg-[#2563eb]/[0.08] px-3 py-1.5 text-[0.75rem] text-[#151c28] dark:border-[#6ba8ea]/30 dark:bg-[#6ba8ea]/10 dark:text-[#eef2f7]">
+                          <Gamepad2
+                            className="h-3.5 w-3.5 text-[#2563eb] dark:text-[#6ba8ea]"
+                            strokeWidth={1.5}
+                          />
                           <span>Play Chess</span>
                         </span>
                       )}
                       {active.inviteBreathing && (
-                        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#151c2b] px-3 py-1.5 text-[0.75rem] text-[#d6dfec]">
-                          <Wind className="h-3.5 w-3.5 text-[#6ba8ea]" strokeWidth={1.5} />
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[#f8fafc] px-3 py-1.5 text-[0.75rem] text-[#334155] dark:border-white/[0.1] dark:bg-[#151c2b] dark:text-[#d6dfec]">
+                          <Wind
+                            className="h-3.5 w-3.5 text-[#2563eb] dark:text-[#6ba8ea]"
+                            strokeWidth={1.5}
+                          />
                           <span>Breathing reset</span>
                         </span>
                       )}
@@ -402,15 +426,15 @@ export function InteractiveChatShowcase({ onOpenChat }) {
                 </div>
               </div>
 
-              <div className="mt-6 flex items-center justify-between border-t border-white/[0.08] pt-4">
-                <p className="text-[0.75rem] text-[#8490a6]">
+              <div className="mt-6 flex items-center justify-between border-t border-[hsl(var(--ink))]/[0.08] pt-4 dark:border-white/[0.08]">
+                <p className="text-[0.75rem] text-[#64748b] dark:text-[#8490a6]">
                   Notice · Normalise · One small invitation
                 </p>
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.97 }}
                   onClick={() => onOpenChat(active.starterDraft)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#eef2f7] px-3 text-[0.75rem] font-medium text-[#0b0e14] transition-opacity duration-150 hover:opacity-90"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#151c28] px-3 text-[0.75rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
                 >
                   <span>Try this prompt</span>
                   <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />

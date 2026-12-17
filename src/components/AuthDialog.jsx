@@ -129,15 +129,16 @@ export function AuthDialog() {
 
         <div>
           <label htmlFor="auth-email" className="block text-[0.8125rem] font-medium text-ink">
-            Email
+            {mode === 'login' ? 'Email or username' : 'Email'}
           </label>
           <input
             id="auth-email"
-            type="email"
+            type={mode === 'login' ? 'text' : 'email'}
+            autoComplete={mode === 'login' ? 'username' : 'email'}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@university.edu"
+            placeholder={mode === 'login' ? 'you@university.edu or admin' : 'you@university.edu'}
             className="mt-1.5 h-10 w-full rounded-md border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--surface-2))] px-3 text-[0.875rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/60"
           />
         </div>
@@ -149,6 +150,7 @@ export function AuthDialog() {
           <input
             id="auth-password"
             type="password"
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             required
             minLength={6}
             value={password}

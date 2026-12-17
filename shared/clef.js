@@ -8,7 +8,18 @@ const VALID_APPROACHES = new Set(['listen', 'steady', 'honest'])
 const VALID_GAMES = new Set(['none', 'chess', 'rps', 'quiz'])
 const VALID_REGISTERS = new Set(['casual', 'guarded', 'raw', 'playful'])
 const VALID_EMOJI_POLICIES = new Set(['none', 'mirror_light', 'warm_light'])
-const VALID_CANVAS = new Set(['none', 'presentation', 'quiz'])
+const VALID_CANVAS = new Set(['none', 'presentation', 'quiz', 'video'])
+const VALID_COGNITIVE_PATTERNS = new Set([
+  'none',
+  'catastrophizing',
+  'all_or_nothing',
+  'mind_reading',
+  'emotional_reasoning',
+  'avoidance',
+  'self_sabotage',
+])
+const VALID_BAD_PLAN_RISK = new Set(['none', 'low', 'high'])
+const VALID_TRAJECTORY = new Set(['rising', 'cooling', 'steady'])
 
 export function messageText(m) {
   if (!m) return ''
@@ -36,6 +47,13 @@ export function messageText(m) {
 
 export function detectCanvasIntent(text = '') {
   const lower = String(text).toLowerCase()
+  if (
+    /\b(make|create|build|generate|code|program|render|animate|produce|write|design|turn\b.*\binto)\b[\s\S]{0,48}\b(programmatic(?:al)?\s+video|explainer\s+video|animated\s+video|video\s+explainer|video|animation|motion\s+graphic)\b|\b(explain|teach|show|visualize|illustrate)\b[\s\S]{0,60}\b(with|via|using|as|in|by)\s+(?:a|an|coding)?\s*(?:programmatic(?:al)?\s+|animated\s+|coded\s+)?(video|animation)\b|\b(video|animation)\s+(explaining|about|on|for|of)\b|\bcan you animate\b|\banimate (how|why|what|the)\b/i.test(
+      lower
+    )
+  ) {
+    return 'video'
+  }
   if (
     /\b(make|create|build|generate|write|design|turn\b.*\binto|put together|prep)\b[\s\S]{0,40}\b(presentation|slides?|slide deck|pitch deck|deck|powerpoint|ppt)\b|\b(presentation|slides?|slide deck)\s+(on|about|for|from)\b/i.test(
       lower
@@ -92,16 +110,185 @@ export function getClefKey(env = {}) {
   ).trim()
 }
 
-function extractJsonObject(text) {
-  if (!text) return null
-  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
-  const match = cleaned.match(/\{[\s\S]*\}/)
-  if (!match) return null
+export function getClefModel(env = {}) {
+  return (
+    (
+      env.EXPERIENTIAL_MODEL ||
+      env.CLEF_MODEL ||
+      (typeof process !== 'undefined' ? process.env?.EXPERIENTIAL_MODEL || process.env?.CLEF_MODEL : '') ||
+      CLEF_MODEL
+    ).trim() || CLEF_MODEL
+  )
+}
+
+/**
+ * Calls Experiential Labs' native decision endpoint (`POST /v1/systemone`) with
+ * `{ model, state, questions }` and returns `data.answers` keyed by question id.
+ */
+export async function callSystemOne({ state, questions, env = {}, timeoutMs = 2600 }) {
+  const apiKey = getClefKey(env)
+  if (!apiKey) return null
+
+  const cleanState = typeof state === 'string' ? state.trim() : ''
+  if (!cleanState || !questions || typeof questions !== 'object') return null
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
   try {
-    return JSON.parse(match[0])
+    const res = await fetch(`${EXPERIENTIAL_BASE_URL}/systemone`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: getClefModel(env),
+        state: cleanState,
+        questions,
+      }),
+      signal: controller.signal,
+    })
+
+    if (!res.ok) return null
+    const data = await res.json()
+    return data?.answers && typeof data.answers === 'object' ? data.answers : null
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+function readChoiceAnswer(answers, id, validSet, fallbackValue) {
+  const val = answers?.[id]?.choice
+  return typeof val === 'string' && validSet.has(val) ? val : fallbackValue
+}
+
+function readNoulAnswer(answers, id, fallbackValue, threshold = 0.5) {
+  const prob = answers?.[id]?.noul
+  return typeof prob === 'number' && Number.isFinite(prob) ? prob >= threshold : fallbackValue
+}
+
+function readScoreAnswer(answers, id, maxIndex, fallbackValue) {
+  const raw = answers?.[id]?.score
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || maxIndex <= 0) return fallbackValue
+  return Math.max(0, Math.min(1, raw / maxIndex))
+}
+
+export function computeGuidanceDecision({
+  angerScore = 0,
+  badPlanRisk = 'none',
+  cognitivePattern = 'none',
+  ruptureDetected = false,
+  approach = 'steady',
+}) {
+  const safeRisk = VALID_BAD_PLAN_RISK.has(badPlanRisk) ? badPlanRisk : 'none'
+  const safePattern = VALID_COGNITIVE_PATTERNS.has(cognitivePattern) ? cognitivePattern : 'none'
+  const safeApproach = VALID_APPROACHES.has(approach) ? approach : 'steady'
+  const safeAnger = typeof angerScore === 'number' && Number.isFinite(angerScore) ? angerScore : 0
+
+  if (ruptureDetected) {
+    return { approach: 'listen', shouldChallenge: false }
+  }
+  if (safeRisk === 'high') {
+    return { approach: 'honest', shouldChallenge: true }
+  }
+  if (safeAnger >= 0.75) {
+    return { approach: 'listen', shouldChallenge: false }
+  }
+  if (safeRisk === 'low' || safePattern !== 'none' || safeApproach === 'honest') {
+    return { approach: 'honest', shouldChallenge: true }
+  }
+  return { approach: safeApproach, shouldChallenge: false }
+}
+
+function detectRupture(text) {
+  return /\b(you don'?t (get|understand)|not (getting|understanding|hearing) me|you'?re not listening|you sound like (an? )?(ai|bot|therapist)|stop lecturing|you'?re taking their side|that wasn'?t helpful|you don'?t care)\b/i.test(
+    text
+  )
+}
+
+function detectCognitiveAndPlan(text) {
+  let badPlanRisk = 'none'
+  if (
+    /\b(drop out|quit (college|school|uni)|text my ex|send (this|that) angry|tell them off|curse them out|burn (every )?bridge|skip all (my )?(finals|classes|exams)|fourth all[- ]?nighter|4th all[- ]?nighter|4 energy drinks)\b/i.test(
+      text
+    )
+  ) {
+    badPlanRisk = 'high'
+  } else if (
+    /\b(skip(ping)? (class|lecture|lab)|pull(ing)? an all[- ]?nighter|ignore the deadline|ghost (them|my group)|not going to study|cheat on)\b/i.test(
+      text
+    )
+  ) {
+    badPlanRisk = 'low'
+  }
+
+  let cognitivePattern = 'none'
+  if (/\b(whole (degree|life|future) is over|ruined everything|always fail|never succeed|completely ruined)\b/i.test(text)) {
+    cognitivePattern = 'all_or_nothing'
+  } else if (/\b(hate me forever|fail everything|kick me out|worst case|doomed)\b/i.test(text)) {
+    cognitivePattern = 'catastrophizing'
+  } else if (/\b(everyone hates me|nobody likes me|they think i'?m (stupid|lazy|dumb)|professor hates me)\b/i.test(text)) {
+    cognitivePattern = 'mind_reading'
+  } else if (/\b(feel (like a failure|stupid|worthless|behind) so|means i'?m (dumb|lazy|broken))\b/i.test(text)) {
+    cognitivePattern = 'emotional_reasoning'
+  } else if (/\b(putting off|haven'?t opened|avoiding (the|my)|can'?t open my email)\b/i.test(text)) {
+    cognitivePattern = 'avoidance'
+  } else if (badPlanRisk !== 'none') {
+    cognitivePattern = 'self_sabotage'
+  }
+
+  return { badPlanRisk, cognitivePattern }
+}
+
+function detectSearchIntent(text, wantCanvas, hasAttachments) {
+  const trimmed = String(text || '').trim()
+  if (!trimmed || trimmed.length < 8) return { needsSearch: false, searchQuery: '' }
+
+  const explicitSearch =
+    /\b(look up|search (for|up|online|web)|fact[- ]?check|is it true that|latest|current|recent|deadline for|fafsa|scholarship|visa rule|official policy|citations?|sources?|research on|study says)\b/i.test(
+      trimmed
+    )
+  const studyTopicWithoutFiles = wantCanvas !== 'none' && !hasAttachments && trimmed.length >= 16
+
+  if (!explicitSearch && !studyTopicWithoutFiles) {
+    return { needsSearch: false, searchQuery: '' }
+  }
+
+  const query = trimmed
+    .replace(/^(please\s+)?(can you\s+)?(look up|search for|search|fact check|check)\s+/i, '')
+    .replace(/[?!.]+$/g, '')
+    .trim()
+    .slice(0, 140)
+
+  return {
+    needsSearch: Boolean(query),
+    searchQuery: query,
+  }
+}
+
+function computeTrajectory(messages) {
+  const userMsgs = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m?.role === 'user')
+    .slice(-3)
+  if (userMsgs.length < 2) return 'steady'
+
+  const heatScore = (txt) => {
+    const t = String(txt || '')
+    let score = 0
+    if (HOT_ANGER_EMOJI_RE.test(t) || ANXIOUS_EMOJI_RE.test(t)) score += 2
+    if (/\b(furious|pissed|panic|terrified|can't breathe|overwhelmed|wtf|hate|hopeless)\b/i.test(t)) score += 2
+    if (/\b(better|calmer|thanks|okay|makes sense|fair)\b/i.test(t)) score -= 1
+    return score
+  }
+
+  const prev = heatScore(messageText(userMsgs[userMsgs.length - 2]))
+  const curr = heatScore(messageText(userMsgs[userMsgs.length - 1]))
+  if (curr - prev >= 2) return 'rising'
+  if (prev - curr >= 2) return 'cooling'
+  return 'steady'
 }
 
 export function heuristicPredictState(messages) {
@@ -110,6 +297,11 @@ export function heuristicPredictState(messages) {
   const lower = lastUser.toLowerCase()
   const userUsedEmoji = ANY_EMOJI_RE.test(lastUser)
   const wantCanvas = detectCanvasIntent(lastUser)
+  const hasAttachments = Array.isArray(lastMsg?.attachments) && lastMsg.attachments.length > 0
+  const ruptureDetected = detectRupture(lastUser)
+  const { badPlanRisk, cognitivePattern } = detectCognitiveAndPlan(lastUser)
+  const { needsSearch, searchQuery } = detectSearchIntent(lastUser, wantCanvas, hasAttachments)
+  const trajectory = computeTrajectory(messages)
 
   const hotAngryPatterns =
     /\b(angry|mad|furious|pissed|hate|unfair|stupid|idiots?|sick of|fed up|bullshit|wtf|shut up|rage|fuming)\b/i
@@ -200,11 +392,25 @@ export function heuristicPredictState(messages) {
 
   const register = detectRegister(lastUser, mood, angerScore)
   const emojiPolicy = computeEmojiPolicy({ angerScore, userUsedEmoji, register, mood })
+  const guidance = computeGuidanceDecision({
+    angerScore,
+    badPlanRisk,
+    cognitivePattern,
+    ruptureDetected,
+    approach,
+  })
 
   return {
     mood,
     angerScore,
-    approach,
+    approach: guidance.approach,
+    shouldChallenge: guidance.shouldChallenge,
+    cognitivePattern,
+    badPlanRisk,
+    ruptureDetected,
+    trajectory,
+    needsSearch,
+    searchQuery,
     register,
     masked: Boolean(hasMaskedSignal),
     subtext,
@@ -219,140 +425,302 @@ export function heuristicPredictState(messages) {
   }
 }
 
+const SUBTEXT_LABELS = {
+  none: '',
+  exhausted_behind_humor: 'using humor or minimalism to cover real tiredness and overload',
+  hurt_behind_anger: 'frustration protecting hurt, disrespect, or feeling unheard',
+  fear_of_failure: 'worried about failing, falling behind, or letting people down',
+  overloaded_freeze: 'mentally overloaded and stuck under too many demands',
+  quiet_loneliness: 'carrying quiet heaviness, loneliness, or emotional fatigue',
+  feeling_dismissed: 'feeling misunderstood, lectured, or not genuinely heard',
+  seeking_honest_check: 'wants a direct, honest reality check without sugarcoating',
+  avoidance_dread: 'dodging a stressful task to escape the dread of facing it',
+  genuine_relief: 'genuine relief, pride, or a meaningful bright spot',
+  playful_break: 'looking for light banter or a low-pressure mental break',
+}
+const VALID_SUBTEXT_THEMES = new Set(Object.keys(SUBTEXT_LABELS))
+
+function deriveSearchQuery(text) {
+  return String(text || '')
+    .trim()
+    .replace(/^(please\s+)?(can you\s+)?(look up|search for|search|fact check|check)\s+/i, '')
+    .replace(/[?!.]+$/g, '')
+    .trim()
+    .slice(0, 140)
+}
+
+function defaultCheckInOptions(mood) {
+  if (mood === 'overwhelmed') {
+    return ['Pick one tiny step', 'Just let me vent', 'Quick brain break']
+  }
+  if (mood === 'anxious') {
+    return ['Talk it through', '1-minute breathing reset', 'Calm game distraction']
+  }
+  if (mood === 'angry') {
+    return ['Just let me vent', 'Talk through what happened', 'Take a quick breather']
+  }
+  return ['Talk it through', 'Pick one next step', 'Take a quick breather']
+}
+
 /**
- * Uses Experiential Labs `clef` model to automatically predict student mood (including anger & emoji subtext),
- * decide whether they need listening vs honest friend feedback, and decide when to offer
- * selectable options or invite a game/breathing break.
+ * Uses Experiential Labs System One (`clef` via POST /v1/systemone) to predict student mood
+ * (including anger & emoji subtext), guidance stance, check-in options, and game/breathing invites.
  */
 export async function predictStudentState({ messages, env = {} }) {
   const apiKey = getClefKey(env)
   const fallback = heuristicPredictState(messages)
   if (!apiKey) return fallback
 
-  const recent = messages.slice(-8).map((m) => ({
-    role: m.role,
-    content: messageText(m).slice(0, 800),
-  }))
+  const recent = messages.slice(-8)
+  const state = recent
+    .map((m) => `${m.role === 'assistant' ? 'Ocita' : 'Student'}: ${messageText(m).slice(0, 800)}`)
+    .join('\n')
+    .trim()
+  if (!state) return fallback
 
-  const system = `You are Clef, the emotional & subtext decision model for Ocita, a human-sounding companion for students.
-Analyze the student's latest message in conversation context—including words, punctuation, texting register, attachments, and EMOJIS—and output ONLY a compact JSON object with these exact keys:
-{
-  "mood": "calm" | "anxious" | "low" | "angry" | "hopeful" | "overwhelmed" | "okay",
-  "angerScore": number between 0 and 1,
-  "approach": "listen" | "steady" | "honest",
-  "register": "casual" | "guarded" | "raw" | "playful",
-  "masked": boolean,
-  "subtext": "short 4-12 word read of what is underneath",
-  "emojiPolicy": "none" | "mirror_light" | "warm_light",
-  "wantCanvas": "none" | "presentation" | "quiz",
-  "needCheckIn": boolean,
-  "options": array of 0 to 3 very short clickable student replies (only when a choice genuinely reduces friction),
-  "inviteGame": "none" | "chess" | "rps" | "quiz",
-  "inviteBreathing": boolean
-}
-Rules:
-- Decode emojis accurately:
-  * 🙃 🫠 💀 ☠️ 🤡 or dry 🙂 with "fine/good/lol" often mean masked burnout, dark humor, or quiet overwhelm (masked=true, NOT happy).
-  * 🤬 😡 😠 💢 😤 🙄 😒 signal anger/irritation. Calibrate angerScore: 0.0-0.25 calm, 0.30-0.54 mild edge, 0.55-0.74 clear anger/sarcasm, 0.75-1.0 high heat/rage.
-  * 😭 can mean real grief/distress OR stressed exaggeration ("so cooked 😭")—use surrounding words.
-  * 😰 😨 😱 🫨 🤯 😵‍💫 signal panic/overwhelm; 😔 💔 🥺 😢 signal sadness/low energy; 🫂 🤍 🥹 ✨ signal warmth/relief.
-- wantCanvas:
-  * "presentation" if the student asks to make/create/build slides, a presentation, or a deck.
-  * "quiz" if the student asks to make/take a study quiz, practice test, or be quizzed on a topic or uploaded file.
-  * Otherwise "none".
-- When wantCanvas is "presentation" or "quiz", keep inviteGame="none" and options=[].
-- Choose approach="listen" when raw, angry, masked, or exhausted; "honest" only when stuck in self-sabotage or asking for a real take; otherwise "steady".
-- emojiPolicy: "none" when angerScore >= 0.85 or very heavy/guarded anger; "mirror_light" when student uses emojis; otherwise "warm_light".
-- Set inviteGame ONLY if wantCanvas="none" AND they ask for a game/break OR seem burnt out/stuck and a playful distraction would genuinely help.
-- Set inviteBreathing=true when anxiety, panic, overwhelm, or high anger appears.
-- Keep options empty [] unless a quick choice really helps a tired student.`
+  const lastUserMsg = [...messages].reverse().find((m) => m?.role === 'user')
+  const lastUser = messageText(lastUserMsg)
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 7000)
-
-  try {
-    const res = await fetch(`${EXPERIENTIAL_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+  const questions = {
+    mood: {
+      type: 'choice',
+      instructions:
+        'Classify the student primary emotional state in their latest message, decoding emojis and subtext (🙃 🫠 💀 with "fine" means masked overwhelm; 🤬 😡 😤 🙄 😒 signal anger).',
+      criteria: {
+        calm: 'Relaxed, grounded, reflective, or peaceful without distress',
+        anxious: 'Worried, panicky, racing thoughts, nervous, or scared (😰 😨 😱 🫨)',
+        low: 'Sad, lonely, defeated, hopeless, crying, or emotionally heavy (😔 💔 🥺 😢)',
+        angry: 'Frustrated, irritated, resentful, sarcastic, or furious (🤬 😡 😠 😤 🙄 😒)',
+        hopeful: 'Relieved, proud, encouraged, happy, or celebrating a bright spot (🥹 😌 ✨ 🎉)',
+        overwhelmed: 'Mentally overloaded, burnt out, paralyzed, exhausted, or masking stress behind dark humor (🙃 🫠 💀 😮‍💨)',
+        okay: 'Neutral, casual, everyday check-in with no strong emotion',
       },
-      body: JSON.stringify({
-        model: CLEF_MODEL,
-        temperature: 0.15,
-        max_tokens: 280,
-        messages: [
-          { role: 'system', content: system },
-          ...recent,
-        ],
-      }),
-      signal: controller.signal,
-    })
+    },
+    angerScore: {
+      type: 'score',
+      instructions:
+        'Rate the student anger, irritation, or hostility intensity in the latest message (including emojis 🤬 😡 😠 😤 🙄 😒, all-caps, or biting sarcasm).',
+      criteria: [
+        'Calm, warm, or neutral with no anger or irritation',
+        'Mild edge, slight annoyance, or dry impatience',
+        'Clear irritation, frustration, eye-roll, or sarcasm',
+        'Strong anger, feeling wronged, venting hot frustration',
+        'Extreme rage, hostility, caps/swearing, or boiling over',
+      ],
+    },
+    approach: {
+      type: 'choice',
+      instructions: 'Choose the best initial response stance for Ocita on this turn.',
+      criteria: {
+        listen: 'Validate and listen first without advising or challenging (hot anger, deep hurt, overwhelm, or rupture)',
+        steady: 'Warm, balanced conversational support; calm and grounding without pushing',
+        honest: 'Honest friend mode: validate feeling first then gently challenge self-sabotage, harmful plans, or cognitive traps',
+      },
+    },
+    cognitivePattern: {
+      type: 'choice',
+      instructions: 'Identify the main unhelpful thinking trap or self-sabotage pattern in the latest student message, if any.',
+      criteria: {
+        none: 'No clear cognitive distortion or self-sabotage pattern',
+        catastrophizing: 'Jumping to worst-case doom or permanent disaster',
+        all_or_nothing: 'Black-and-white extremes ("ruined everything", "always fail", "whole degree is over")',
+        mind_reading: 'Assuming others hate or judge them without evidence',
+        emotional_reasoning: 'Treating a negative feeling as proof of personal failure',
+        avoidance: 'Dodging emails, tasks, classes, or reality out of dread',
+        self_sabotage: 'Acting against their own goals (reckless all-nighters, quitting mid-panic, burning bridges)',
+      },
+    },
+    badPlanRisk: {
+      type: 'choice',
+      instructions: 'Assess the regret risk of any concrete action or plan the student is considering right now.',
+      criteria: {
+        none: 'Not proposing an impulsive, harmful, or self-sabotaging action',
+        low: 'Mildly counterproductive choice (skipping one class, procrastinating, pulling an all-nighter)',
+        high: 'Acute high-regret action (sending a furious email, dropping out mid-panic, burning bridges, dangerous sleep deprivation)',
+      },
+    },
+    ruptureDetected: {
+      type: 'noul',
+      instructions:
+        'Did the student say Ocita does not understand them, sounds like an AI/bot, is lecturing, or is taking someone else side?',
+      criteria: {
+        true: 'Student feels misunderstood, lectured, dismissed, or says Ocita sounds scripted/robotic',
+        false: 'No complaint about Ocita tone, understanding, or responses',
+      },
+    },
+    trajectory: {
+      type: 'choice',
+      instructions: 'Evaluate the emotional heat trajectory across the student recent messages.',
+      criteria: {
+        rising: 'Distress, anger, or panic is escalating compared to earlier turns',
+        cooling: 'Tension is easing, calming down, or settling compared to earlier turns',
+        steady: 'Emotional intensity is stable or there is only one user message so far',
+      },
+    },
+    needsSearch: {
+      type: 'noul',
+      instructions:
+        'Would live web search results (facts, deadlines, official policies, scholarships, visa rules, or study verification) genuinely improve accuracy rather than pure emotional venting?',
+      criteria: {
+        true: 'Student asks for factual verification, current policies/deadlines, citations, or unattached study topics',
+        false: 'Pure emotional venting, personal reflection, casual chat, or covered by attached notes',
+      },
+    },
+    register: {
+      type: 'choice',
+      instructions: 'Classify the student current texting register and style.',
+      criteria: {
+        casual: 'Everyday relaxed texting style',
+        guarded: 'Short, minimal, closed-off, or defensive replies ("fine", "idk", "whatever")',
+        raw: 'Long, intense, unfiltered emotional pour or high distress/vulnerability',
+        playful: 'Lighthearted, joking, game-oriented, or banter',
+      },
+    },
+    masked: {
+      type: 'noul',
+      instructions:
+        'Is the student masking heavier stress, burnout, or sadness behind irony, "I am fine", dark humor, or emojis like 🙃 🫠 💀 ☠️ 🤡 or dry 🙂?',
+      criteria: {
+        true: 'Minimizing real distress with humor, irony, "fine", or masked emojis (🙃 🫠 💀)',
+        false: 'Expressing actual feeling directly or genuinely okay',
+      },
+    },
+    subtextTheme: {
+      type: 'choice',
+      instructions: 'Pick the closest description of what sits underneath the student surface words.',
+      criteria: {
+        none: 'Surface words match what is going on; no hidden subtext',
+        exhausted_behind_humor: 'Using humor, irony, or minimalism to cover real tiredness and overload',
+        hurt_behind_anger: 'Frustration or anger protecting hurt, disrespect, or feeling unheard',
+        fear_of_failure: 'Worried about failing, falling behind, or letting people down',
+        overloaded_freeze: 'Mentally overloaded and stuck under too many demands',
+        quiet_loneliness: 'Carrying quiet heaviness, loneliness, or emotional fatigue',
+        feeling_dismissed: 'Feeling misunderstood, lectured, or not genuinely heard',
+        seeking_honest_check: 'Wants a direct, honest reality check without sugarcoating',
+        avoidance_dread: 'Dodging a stressful task to escape the dread of facing it',
+        genuine_relief: 'Genuine relief, pride, or a meaningful bright spot',
+        playful_break: 'Looking for light banter or a low-pressure mental break',
+      },
+    },
+    emojiPolicy: {
+      type: 'choice',
+      instructions: 'Choose Ocita emoji policy for this reply.',
+      criteria: {
+        none: 'Use zero emojis (high anger >= 0.85, guarded anger, or heavy crisis)',
+        mirror_light: 'Mirror lightly with 1-2 natural emojis because the student used emojis',
+        warm_light: 'Include 1 warm, grounded emoji that fits the mood',
+      },
+    },
+    wantCanvas: {
+      type: 'choice',
+      instructions:
+        'Did the student explicitly ask to build slides/a presentation, code an explainer video/animation, or take/generate a study quiz?',
+      criteria: {
+        none: 'Normal conversation, not asking to generate a presentation, video, or quiz',
+        presentation: 'Explicitly asking to create, build, or turn material into slides or a presentation deck',
+        video: 'Explicitly asking to create, code, or animate an explainer video about a subject or concept',
+        quiz: 'Explicitly asking for a study quiz, practice test, or to be quizzed',
+      },
+    },
+    inviteGame: {
+      type: 'choice',
+      instructions:
+        'Should Ocita offer a quick pressure-free game break (only if wantCanvas is none and they asked for a game/distraction or seem burnt out/stuck)?',
+      criteria: {
+        none: 'Do not invite a game (normal chat, heavy crisis, or canvas requested)',
+        chess: 'Asked for chess, a board game, or a calm strategic distraction',
+        rps: 'Asked for rock-paper-scissors or a 5-second micro-break',
+        quiz: 'Asked for trivia, a riddle, or a light fun quiz duel',
+      },
+    },
+    inviteBreathing: {
+      type: 'noul',
+      instructions:
+        'Should Ocita offer a gentle 1-minute breathing or grounding reset because the student shows anxiety, panic, overwhelm, or high anger?',
+      criteria: {
+        true: 'Student is anxious, panicking, overwhelmed, or running hot with anger',
+        false: 'Student is calm, hopeful, playful, or asking a purely practical/canvas question',
+      },
+    },
+    needCheckIn: {
+      type: 'noul',
+      instructions:
+        'Would clickable quick-reply check-in chips reduce friction for a tired, stuck, or overwhelmed student right now (when not requesting a presentation/quiz)?',
+      criteria: {
+        true: 'Student seems overwhelmed, stuck, or anxious and 2-3 short clickable options would help',
+        false: 'Conversational flow is clear without extra buttons, or canvas mode is active',
+      },
+    },
+  }
 
-    if (!res.ok) return fallback
-    const data = await res.json()
-    const raw = data?.choices?.[0]?.message?.content || ''
-    const parsed = extractJsonObject(raw)
-    if (!parsed) return fallback
+  const answers = await callSystemOne({ state, questions, env, timeoutMs: 2600 })
+  if (!answers) return fallback
 
-    const mood = VALID_MOODS.has(parsed.mood) ? parsed.mood : fallback.mood
-    const angerScore =
-      typeof parsed.angerScore === 'number'
-        ? Math.max(0, Math.min(1, parsed.angerScore))
-        : mood === 'angry'
-          ? 0.75
-          : fallback.angerScore
-    const approach = VALID_APPROACHES.has(parsed.approach) ? parsed.approach : fallback.approach
-    const register = VALID_REGISTERS.has(parsed.register) ? parsed.register : fallback.register
-    const masked = typeof parsed.masked === 'boolean' ? parsed.masked : fallback.masked
-    const subtext =
-      typeof parsed.subtext === 'string' && parsed.subtext.trim()
-        ? parsed.subtext.trim().slice(0, 120)
-        : fallback.subtext
-    const emojiPolicy = VALID_EMOJI_POLICIES.has(parsed.emojiPolicy)
-      ? angerScore >= 0.85
-        ? 'none'
-        : parsed.emojiPolicy
-      : fallback.emojiPolicy
-    const wantCanvas = VALID_CANVAS.has(parsed.wantCanvas)
-      ? parsed.wantCanvas
-      : fallback.wantCanvas
-    const inviteGame =
-      wantCanvas !== 'none'
-        ? 'none'
-        : VALID_GAMES.has(parsed.inviteGame)
-          ? parsed.inviteGame
-          : fallback.inviteGame
-    const options =
-      wantCanvas !== 'none'
-        ? []
-        : Array.isArray(parsed.options)
-          ? parsed.options
-              .filter((o) => typeof o === 'string' && o.trim().length > 0)
-              .slice(0, 3)
-              .map((o) => o.trim().slice(0, 48))
-          : []
+  const mood = readChoiceAnswer(answers, 'mood', VALID_MOODS, fallback.mood)
+  const angerScore = readScoreAnswer(answers, 'angerScore', 4, mood === 'angry' ? 0.75 : fallback.angerScore)
+  const rawApproach = readChoiceAnswer(answers, 'approach', VALID_APPROACHES, fallback.approach)
+  const cognitivePattern = readChoiceAnswer(
+    answers,
+    'cognitivePattern',
+    VALID_COGNITIVE_PATTERNS,
+    fallback.cognitivePattern
+  )
+  const badPlanRisk = readChoiceAnswer(answers, 'badPlanRisk', VALID_BAD_PLAN_RISK, fallback.badPlanRisk)
+  const ruptureDetected = readNoulAnswer(answers, 'ruptureDetected', fallback.ruptureDetected)
+  const trajectory = readChoiceAnswer(answers, 'trajectory', VALID_TRAJECTORY, fallback.trajectory)
+  const guidance = computeGuidanceDecision({
+    angerScore,
+    badPlanRisk,
+    cognitivePattern,
+    ruptureDetected,
+    approach: rawApproach,
+  })
 
-    return {
-      mood,
-      angerScore,
-      approach,
-      register,
-      masked,
-      subtext,
-      emojiPolicy,
-      userUsedEmoji: fallback.userUsedEmoji,
-      wantCanvas,
-      needCheckIn: Boolean(parsed.needCheckIn && options.length > 0),
-      options,
-      inviteGame,
-      inviteBreathing: Boolean(parsed.inviteBreathing),
-      source: 'clef',
-    }
-  } catch {
-    return fallback
-  } finally {
-    clearTimeout(timer)
+  const rawNeedsSearch = readNoulAnswer(answers, 'needsSearch', fallback.needsSearch)
+  const searchQuery = rawNeedsSearch ? fallback.searchQuery || deriveSearchQuery(lastUser) : ''
+  const needsSearch = Boolean(rawNeedsSearch && searchQuery.length >= 4)
+
+  const register = readChoiceAnswer(answers, 'register', VALID_REGISTERS, fallback.register)
+  const masked = readNoulAnswer(answers, 'masked', fallback.masked)
+  const subtextTheme = readChoiceAnswer(answers, 'subtextTheme', VALID_SUBTEXT_THEMES, 'none')
+  const subtext = SUBTEXT_LABELS[subtextTheme] || fallback.subtext
+
+  const rawEmojiPolicy = readChoiceAnswer(answers, 'emojiPolicy', VALID_EMOJI_POLICIES, fallback.emojiPolicy)
+  const emojiPolicy = angerScore >= 0.85 ? 'none' : rawEmojiPolicy
+
+  const wantCanvas = readChoiceAnswer(answers, 'wantCanvas', VALID_CANVAS, fallback.wantCanvas)
+  const inviteGame =
+    wantCanvas !== 'none'
+      ? 'none'
+      : readChoiceAnswer(answers, 'inviteGame', VALID_GAMES, fallback.inviteGame)
+  const inviteBreathing = readNoulAnswer(answers, 'inviteBreathing', fallback.inviteBreathing)
+  const wantCheckIn = wantCanvas === 'none' && readNoulAnswer(answers, 'needCheckIn', fallback.needCheckIn)
+  const options = wantCheckIn
+    ? (fallback.options.length > 0 ? fallback.options : defaultCheckInOptions(mood))
+    : []
+
+  return {
+    mood,
+    angerScore,
+    approach: guidance.approach,
+    shouldChallenge: guidance.shouldChallenge,
+    cognitivePattern,
+    badPlanRisk,
+    ruptureDetected,
+    trajectory,
+    needsSearch,
+    searchQuery,
+    register,
+    masked,
+    subtext,
+    emojiPolicy,
+    userUsedEmoji: fallback.userUsedEmoji,
+    wantCanvas,
+    needCheckIn: Boolean(wantCheckIn && options.length > 0),
+    options,
+    inviteGame,
+    inviteBreathing,
+    source: 'clef',
   }
 }
 
@@ -435,9 +803,30 @@ function matchLegalMove(game, candidate) {
   return null
 }
 
+const PIECE_NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' }
+
+function describeChessMove(move) {
+  const piece = PIECE_NAMES[move.piece] || 'Piece'
+  const tags = []
+  if (move.captured) tags.push(`captures ${PIECE_NAMES[move.captured] || 'piece'}`)
+  if (move.promotion) tags.push(`promotes to ${PIECE_NAMES[move.promotion] || move.promotion}`)
+  if (move.san.includes('+')) tags.push('check')
+  if (move.san.includes('#')) tags.push('checkmate')
+  if (move.san === 'O-O' || move.san === 'O-O-O') tags.push('castles')
+  const suffix = tags.length ? ` (${tags.join(', ')})` : ''
+  return `${piece} ${move.from} to ${move.to}${suffix}`
+}
+
+const CHESS_COMMENT_BY_TONE = {
+  warm: 'Your turn. Take your time, no rush.',
+  playful: 'Your move—let us see where this board goes.',
+  steady: 'Steady position. Whenever you are ready, your move.',
+}
+const VALID_CHESS_TONES = new Set(Object.keys(CHESS_COMMENT_BY_TONE))
+
 /**
- * Plays a Black chess move using Experiential Labs `clef` (validated by chess.js),
- * falling back cleanly to 2-ply minimax if Clef is unconfigured or returns an illegal move.
+ * Plays a Black chess move using Experiential Labs System One (`clef` via POST /v1/systemone),
+ * validated by chess.js, falling back cleanly to 2-ply minimax if unconfigured or unavailable.
  */
 export async function chooseChessMoveWithClef({ fen, mood, env = {} }) {
   const game = new Chess(fen)
@@ -445,8 +834,8 @@ export async function chooseChessMoveWithClef({ fen, mood, env = {} }) {
     return { error: 'Game is already over' }
   }
 
-  const legalMoves = game.moves()
-  if (!legalMoves.length) {
+  const verboseMoves = game.moves({ verbose: true })
+  if (!verboseMoves.length) {
     return { error: 'No legal moves available' }
   }
 
@@ -455,55 +844,51 @@ export async function chooseChessMoveWithClef({ fen, mood, env = {} }) {
   let comment = ''
   let source = 'engine'
 
-  if (apiKey) {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 8000)
-    try {
-      const res = await fetch(`${EXPERIENTIAL_BASE_URL}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: CLEF_MODEL,
-          temperature: 0.35,
-          max_tokens: 140,
-          messages: [
-            {
-              role: 'system',
-              content: `You are Ocita playing Black in a friendly chess game with a student (mood: ${mood || 'calm'}).
-Pick ONE legal move from the provided list—play smart and fun, not robotic.
-Respond ONLY with JSON: {"move": "<exact SAN from legalMoves>", "comment": "<one warm friendly sentence under 14 words>"}`,
-            },
-            {
-              role: 'user',
-              content: `FEN: ${fen}\nLegal moves: ${legalMoves.join(', ')}`,
-            },
-          ],
-        }),
-        signal: controller.signal,
-      })
+  if (apiKey && verboseMoves.length >= 2) {
+    const moveCriteria = {}
+    for (const move of verboseMoves) {
+      moveCriteria[move.san] = describeChessMove(move)
+    }
 
-      if (res.ok) {
-        const data = await res.json()
-        const raw = data?.choices?.[0]?.message?.content || ''
-        const parsed = extractJsonObject(raw)
-        if (parsed?.move) {
-          const matched = matchLegalMove(game, parsed.move)
-          if (matched) {
-            chosen = matched
-            source = 'clef'
-            if (typeof parsed.comment === 'string' && parsed.comment.trim()) {
-              comment = parsed.comment.trim().slice(0, 140)
-            }
-          }
+    const state = [
+      `Ocita is playing Black in a friendly, pressure-free chess game with a student (mood: ${mood || 'calm'}).`,
+      `FEN: ${fen}`,
+      `Legal moves: ${verboseMoves.map((m) => m.san).join(', ')}`,
+    ].join('\n')
+
+    const answers = await callSystemOne({
+      state,
+      questions: {
+        move: {
+          type: 'choice',
+          instructions: 'Pick ONE smart, natural, and fun legal Black chess move from the criteria options.',
+          criteria: moveCriteria,
+        },
+        commentTone: {
+          type: 'choice',
+          instructions: 'Choose a warm, human post-move reply tone matching the student mood.',
+          criteria: {
+            warm: 'Warm, relaxed, zero-pressure encouragement',
+            playful: 'Light, playful banter',
+            steady: 'Calm, unhurried grounding check-in',
+          },
+        },
+      },
+      env,
+      timeoutMs: 8000,
+    })
+
+    const pickedSan = answers?.move?.choice
+    if (typeof pickedSan === 'string') {
+      const matched = matchLegalMove(game, pickedSan)
+      if (matched) {
+        chosen = matched
+        source = 'clef'
+        const tone = readChoiceAnswer(answers, 'commentTone', VALID_CHESS_TONES, '')
+        if (tone && CHESS_COMMENT_BY_TONE[tone]) {
+          comment = CHESS_COMMENT_BY_TONE[tone]
         }
       }
-    } catch {
-      /* fall back cleanly to chess.js engine */
-    } finally {
-      clearTimeout(timer)
     }
   }
 
@@ -512,12 +897,10 @@ Respond ONLY with JSON: {"move": "<exact SAN from legalMoves>", "comment": "<one
   }
 
   const applied = game.move(chosen)
-  if (!comment) {
-    if (game.isCheckmate()) comment = 'Checkmate! Good game—want another board whenever?'
-    else if (game.inCheck()) comment = 'Check! Take your time finding a safe square.'
-    else if (applied.captured) comment = 'Had to snag that piece. Your move.'
-    else comment = 'Your turn. No rush at all.'
-  }
+  if (game.isCheckmate()) comment = 'Checkmate! Good game—want another board whenever?'
+  else if (game.inCheck()) comment = 'Check! Take your time finding a safe square.'
+  else if (applied.captured && !comment) comment = 'Had to snag that piece. Your move.'
+  else if (!comment) comment = 'Your turn. No rush at all.'
 
   return {
     san: applied.san,
@@ -571,9 +954,41 @@ export function heuristicExtractMemories(messages) {
   return extracted
 }
 
+const MEMORY_STRUGGLE_VALUES = {
+  none: '',
+  sleep_burnout: 'recurring sleep loss or burnout',
+  exam_deadline_stress: 'ongoing exam and deadline pressure',
+  procrastination_avoidance: 'avoidance or procrastination when overwhelmed',
+  perfectionism: 'perfectionism and fear of falling short',
+  loneliness_isolation: 'feeling isolated or lonely on campus',
+  family_money_pressure: 'family expectations or financial stress',
+  relationship_conflict: 'ongoing tension with roommate, friend, or partner',
+}
+const VALID_MEMORY_STRUGGLES = new Set(Object.keys(MEMORY_STRUGGLE_VALUES))
+
+const MEMORY_CALMING_VALUES = {
+  none: '',
+  breathing_grounding: 'breathing or grounding resets',
+  games_chess: 'short brain-break games like chess',
+  music_walk: 'music or stepping out for a walk',
+  journaling_talking: 'writing things out or talking with someone trusted',
+  sleep_rest: 'stepping away for real rest or sleep',
+}
+const VALID_MEMORY_CALMING = new Set(Object.keys(MEMORY_CALMING_VALUES))
+
+const MEMORY_PERSON_VALUES = {
+  none: '',
+  roommate: 'roommate',
+  partner: 'partner',
+  parent_family: 'family or parents',
+  professor_advisor: 'professor or academic advisor',
+  close_friend: 'close friend',
+}
+const VALID_MEMORY_PEOPLE = new Set(Object.keys(MEMORY_PERSON_VALUES))
+
 /**
  * Extracts durable student facts (name, study major, key people, recurring stressors, wins,
- * calming preferences) using `clef` so Ocita remembers them across separate chats.
+ * calming preferences) using Experiential Labs System One (`clef` via POST /v1/systemone).
  */
 export async function extractStudentMemories({ messages, existingMemories = [], env = {} }) {
   const fallback = heuristicExtractMemories(messages)
@@ -588,55 +1003,116 @@ export async function extractStudentMemories({ messages, existingMemories = [], 
     .map((m) => `${m.key}: ${m.value}`)
     .join('\n')
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 6000)
+  const state = [
+    `Existing memories:\n${existingSummary || '(none yet)'}`,
+    `Student latest message:\n${lastUser.slice(0, 1500)}`,
+  ].join('\n\n')
 
-  try {
-    const res = await fetch(`${EXPERIENTIAL_BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+  const answers = await callSystemOne({
+    state,
+    questions: {
+      should_store_memory: {
+        type: 'noul',
+        instructions:
+          'Does the student latest message state a durable personal fact worth remembering across chats (name, field of study, important person role, calming preference, recurring struggle, or real milestone), rather than only fleeting mood or self-insults?',
+        criteria: {
+          true: 'States a durable personal fact, relationship, preference, struggle, or win',
+          false: 'Only fleeting feelings ("tired today"), casual filler, or transient self-shame',
+        },
       },
-      body: JSON.stringify({
-        model: CLEF_MODEL,
-        temperature: 0.1,
-        max_tokens: 220,
-        messages: [
-          {
-            role: 'system',
-            content: `Extract durable personal facts from the student's latest message so Ocita remembers them across future chats.
-Existing memories:
-${existingSummary || '(none yet)'}
+      is_transient_self_insult: {
+        type: 'noul',
+        instructions:
+          'Is the student mainly expressing transient shame or self-insults ("I am stupid", "I am a failure", "I am lazy") that must NEVER be stored as identity facts?',
+        criteria: {
+          true: 'Contains shame-based self-insult or transient negative self-label',
+          false: 'Not a transient self-insult',
+        },
+      },
+      recurring_struggle: {
+        type: 'choice',
+        instructions: 'If the student shares a recurring struggle to remember, classify it; otherwise choose none.',
+        criteria: {
+          none: 'No recurring struggle stated',
+          sleep_burnout: 'Ongoing sleep deprivation, insomnia, or chronic burnout',
+          exam_deadline_stress: 'Recurring exam anxiety, heavy coursework, or deadline overload',
+          procrastination_avoidance: 'Ongoing avoidance, paralysis, or procrastination pattern',
+          perfectionism: 'Chronic perfectionism or fear that best is never enough',
+          loneliness_isolation: 'Ongoing loneliness, isolation, or trouble connecting',
+          family_money_pressure: 'Recurring family expectations or financial stress',
+          relationship_conflict: 'Ongoing roommate, friend, or partner tension',
+        },
+      },
+      calming_preference: {
+        type: 'choice',
+        instructions: 'If the student shares something that helps them calm down or reset, classify it; otherwise choose none.',
+        criteria: {
+          none: 'No calming preference stated',
+          breathing_grounding: 'Breathing exercises or grounding techniques help them reset',
+          games_chess: 'Short games like chess or puzzles help them decompress',
+          music_walk: 'Music or taking a walk helps them calm down',
+          journaling_talking: 'Writing things out or talking with a trusted friend helps',
+          sleep_rest: 'Stepping away for real rest or sleep helps them recover',
+        },
+      },
+      key_person_role: {
+        type: 'choice',
+        instructions: 'If the student mentions a key person in their life as ongoing context, select their role; otherwise choose none.',
+        criteria: {
+          none: 'No key person role to remember',
+          roommate: 'Mentions a roommate',
+          partner: 'Mentions a partner, boyfriend, or girlfriend',
+          parent_family: 'Mentions parents or family members',
+          professor_advisor: 'Mentions a professor, advisor, or TA',
+          close_friend: 'Mentions a close friend',
+        },
+      },
+    },
+    env,
+    timeoutMs: 6000,
+  })
 
-Output ONLY JSON:
-{"memories": [{"category": "identity|study|people|preference|struggle|win|fact", "key": "snake_case_key", "value": "short concise value"}]}
-Rules:
-- Always capture preferred_name if they share their name or nickname.
-- Capture major/courses, important people (friend/partner/family role), recurring struggles, or what helps them calm down.
-- Skip fleeting feelings like "tired today" unless it's a durable fact.
-- Return {"memories": []} if there are no new durable facts.`,
-          },
-          { role: 'user', content: lastUser.slice(0, 1500) },
-        ],
-      }),
-      signal: controller.signal,
-    })
+  if (!answers) return fallback
 
-    if (!res.ok) return fallback
-    const data = await res.json()
-    const raw = data?.choices?.[0]?.message?.content || ''
-    const parsed = extractJsonObject(raw)
-    if (!Array.isArray(parsed?.memories)) return fallback
+  const shouldStore = readNoulAnswer(answers, 'should_store_memory', false, 0.5)
+  const isSelfInsult = readNoulAnswer(answers, 'is_transient_self_insult', false, 0.65)
+  const merged = [...fallback]
 
-    const merged = [...parsed.memories]
-    for (const f of fallback) {
-      if (!merged.some((m) => m?.key === f.key)) merged.push(f)
+  if (shouldStore && !isSelfInsult) {
+    const struggle = readChoiceAnswer(answers, 'recurring_struggle', VALID_MEMORY_STRUGGLES, 'none')
+    if (struggle !== 'none' && MEMORY_STRUGGLE_VALUES[struggle]) {
+      merged.push({
+        category: 'struggle',
+        key: 'recurring_struggle',
+        value: MEMORY_STRUGGLE_VALUES[struggle],
+      })
     }
-    return merged.slice(0, 6)
-  } catch {
-    return fallback
-  } finally {
-    clearTimeout(timer)
+
+    const calming = readChoiceAnswer(answers, 'calming_preference', VALID_MEMORY_CALMING, 'none')
+    if (calming !== 'none' && MEMORY_CALMING_VALUES[calming]) {
+      merged.push({
+        category: 'preference',
+        key: 'calming_preference',
+        value: MEMORY_CALMING_VALUES[calming],
+      })
+    }
+
+    const person = readChoiceAnswer(answers, 'key_person_role', VALID_MEMORY_PEOPLE, 'none')
+    if (person !== 'none' && MEMORY_PERSON_VALUES[person]) {
+      merged.push({
+        category: 'people',
+        key: 'key_person_mentioned',
+        value: MEMORY_PERSON_VALUES[person],
+      })
+    }
   }
+
+  const deduped = []
+  const seenKeys = new Set()
+  for (const item of merged) {
+    if (!item?.key || seenKeys.has(item.key)) continue
+    seenKeys.add(item.key)
+    deduped.push(item)
+  }
+  return deduped.slice(0, 6)
 }

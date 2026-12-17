@@ -1,0 +1,94 @@
+$ node verify/ocita-guidance-search-check.mjs
+mutate ocita-guidance-and-search
+files shared/search.js
+planted 40 of 255 possible edits (sampled, seed 1, at most 40).
+killed    5. The check failed on a planted defect.
+survived  35. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 40 caught of the defects that ran, 12.5%.
+
+survivors. Each is a defect the check did not notice.
+  shared/search.js:4  word: 'undefined' becomes 'tavily'
+  shared/search.js:10  word: 'TAVILY_API_KEY' becomes 'serper'
+  shared/search.js:11  word: 'tavily' becomes 'SERPER_API_KEY'
+  shared/search.js:14  word: 'brave' becomes 'SERPER_API_KEY'
+  shared/search.js:16  word: 'SERPER_API_KEY' becomes 'BRAVE_SEARCH_API_KEY'
+  shared/search.js:16  word: 'SERPER_API_KEY' becomes 'brave'
+  shared/search.js:17  word: 'serper' becomes 'brave'
+  shared/search.js:19  word: 'EXA_API_KEY' becomes 'undefined'
+  shared/search.js:20  word: 'exa' becomes 'BRAVE_SEARCH_API_KEY'
+  shared/search.js:22  word: 'none' becomes 'undefined'
+  shared/search.js:22  word: 'none' becomes 'TAVILY_API_KEY'
+  shared/search.js:22  word: 'none' becomes 'BRAVE_SEARCH_API_KEY'
+  shared/search.js:26  word: 'none' becomes 'tavily'
+  shared/search.js:29  number: 320 becomes 321
+  shared/search.js:35  number: 0 becomes 1
+  shared/search.js:50  number: 4 becomes 5
+  shared/search.js:54  logic: || becomes &&
+  shared/search.js:58  logic: || becomes &&
+  shared/search.js:59  number: 360 becomes 361
+  shared/search.js:69  compare: === becomes !==
+  shared/search.js:69  word: 'tavily' becomes 'BRAVE_SEARCH_API_KEY'
+  shared/search.js:69  word: 'tavily' becomes 'brave'
+  shared/search.js:77  word: 'basic' becomes 'undefined'
+  shared/search.js:86  compare: === becomes !==
+  shared/search.js:86  word: 'brave' becomes 'BRAVE_SEARCH_API_KEY'
+  shared/search.js:89  word: 'GET' becomes 'undefined'
+  shared/search.js:101  condition: provider === 'serper' becomes true
+  shared/search.js:103  word: 'POST' becomes 'brave'
+  shared/search.js:106  word: 'X-API-KEY' becomes 'tavily'
+  shared/search.js:111  condition: !res.ok becomes true
+  shared/search.js:116  word: 'exa' becomes 'undefined'
+  shared/search.js:118  word: 'POST' becomes 'TAVILY_API_KEY'
+  shared/search.js:120  word: 'Content-Type' becomes 'brave'
+  shared/search.js:130  condition: !res.ok becomes true
+  shared/search.js:145  operand: delete || cfg.provider === 'none'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  shared/search.js:4  word: 'undefined' becomes 'tavily'
+  survived  shared/search.js:10  word: 'TAVILY_API_KEY' becomes 'serper'
+  survived  shared/search.js:11  word: 'tavily' becomes 'SERPER_API_KEY'
+  survived  shared/search.js:14  word: 'brave' becomes 'SERPER_API_KEY'
+  survived  shared/search.js:16  word: 'SERPER_API_KEY' becomes 'BRAVE_SEARCH_API_KEY'
+  survived  shared/search.js:16  word: 'SERPER_API_KEY' becomes 'brave'
+  survived  shared/search.js:17  word: 'serper' becomes 'brave'
+  survived  shared/search.js:19  word: 'EXA_API_KEY' becomes 'undefined'
+  survived  shared/search.js:20  word: 'exa' becomes 'BRAVE_SEARCH_API_KEY'
+  survived  shared/search.js:22  word: 'none' becomes 'undefined'
+  survived  shared/search.js:22  word: 'none' becomes 'TAVILY_API_KEY'
+  survived  shared/search.js:22  word: 'none' becomes 'BRAVE_SEARCH_API_KEY'
+  survived  shared/search.js:26  word: 'none' becomes 'tavily'
+  survived  shared/search.js:29  number: 320 becomes 321
+  survived  shared/search.js:35  number: 0 becomes 1
+  killed    shared/search.js:41  operand: delete parsed.protocol === 'https:' ||. exit 1
+  survived  shared/search.js:50  number: 4 becomes 5
+  survived  shared/search.js:54  logic: || becomes &&
+  killed    shared/search.js:54  word: 'object' becomes 'undefined'. exit 1
+  killed    shared/search.js:54  word: 'object' becomes 'SERPER_API_KEY'. exit 1
+  killed    shared/search.js:55  logic: || becomes &&. exit 1
+  survived  shared/search.js:58  logic: || becomes &&
+  survived  shared/search.js:59  number: 360 becomes 361
+  killed    shared/search.js:61  logic: || becomes &&. exit 1
+  survived  shared/search.js:69  compare: === becomes !==
+  survived  shared/search.js:69  word: 'tavily' becomes 'BRAVE_SEARCH_API_KEY'
+  survived  shared/search.js:69  word: 'tavily' becomes 'brave'
+  survived  shared/search.js:77  word: 'basic' becomes 'undefined'
+  survived  shared/search.js:86  compare: === becomes !==
+  survived  shared/search.js:86  word: 'brave' becomes 'BRAVE_SEARCH_API_KEY'
+  survived  shared/search.js:89  word: 'GET' becomes 'undefined'
+  survived  shared/search.js:101  condition: provider === 'serper' becomes true
+  survived  shared/search.js:103  word: 'POST' becomes 'brave'
+  survived  shared/search.js:106  word: 'X-API-KEY' becomes 'tavily'
+  survived  shared/search.js:111  condition: !res.ok becomes true
+  survived  shared/search.js:116  word: 'exa' becomes 'undefined'
+  survived  shared/search.js:118  word: 'POST' becomes 'TAVILY_API_KEY'
+  survived  shared/search.js:120  word: 'Content-Type' becomes 'brave'
+  survived  shared/search.js:130  condition: !res.ok becomes true
+  survived  shared/search.js:145  operand: delete || cfg.provider === 'none'

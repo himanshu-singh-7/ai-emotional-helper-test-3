@@ -4,8 +4,6 @@ import {
   Menu,
   Maximize2,
   Minimize2,
-  Moon,
-  Sun,
   MoreHorizontal,
   Download,
   SlidersHorizontal,
@@ -16,17 +14,16 @@ import {
 import { useAppStore } from '@/store/useAppStore.ts'
 import { moodConfig } from '@/hooks/useEmotionTheme.ts'
 import { downloadSession } from '@/components/Sidebar.jsx'
+import { ThemeToggle } from '@/components/ThemeToggle.jsx'
 import { EASE_OUT, POPOVER_MOTION } from '@/lib/motion.ts'
 
 export function ChatHeader() {
   const session = useAppStore((s) => s.sessions.find((x) => x.id === s.activeId))
-  const prefs = useAppStore((s) => s.prefs)
   const isFocusMode = useAppStore((s) => s.isFocusMode)
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen)
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen)
   const setBreathing = useAppStore((s) => s.setBreathing)
   const toggleFocusMode = useAppStore((s) => s.toggleFocusMode)
-  const setPreferences = useAppStore((s) => s.setPreferences)
   const canvasOpen = useAppStore((s) => s.canvasOpen)
   const openCanvas = useAppStore((s) => s.openCanvas)
   const closeCanvas = useAppStore((s) => s.closeCanvas)
@@ -122,21 +119,7 @@ export function ChatHeader() {
           )}
         </button>
 
-        <button
-          type="button"
-          className="icon-btn press-scale"
-          onClick={() =>
-            setPreferences({ theme: prefs.theme === 'night' ? 'paper' : 'night' })
-          }
-          aria-label={prefs.theme === 'night' ? 'Switch to daylight theme' : 'Switch to night theme'}
-          title={prefs.theme === 'night' ? 'Daylight theme' : 'Night theme'}
-        >
-          {prefs.theme === 'night' ? (
-            <Sun className="h-4 w-4" strokeWidth={1.5} />
-          ) : (
-            <Moon className="h-4 w-4" strokeWidth={1.5} />
-          )}
-        </button>
+        <ThemeToggle className="mx-0.5" />
 
         <div className="relative">
           <button

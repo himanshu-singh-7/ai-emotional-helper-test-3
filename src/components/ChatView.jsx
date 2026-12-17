@@ -105,7 +105,10 @@ export function ChatView() {
 
   const messages = session?.messages ?? []
   const shown = isFocusMode ? messages.slice(-8) : messages
-  const isTyping = typingFor && typingFor === activeId
+  const lastShown = shown[shown.length - 1]
+  const isTyping = Boolean(
+    typingFor && typingFor === activeId && !(lastShown?.role === 'assistant' && lastShown?.streaming)
+  )
 
   React.useEffect(() => {
     if (!hasMounted.current) {

@@ -52,7 +52,25 @@ export interface QuizArtifact {
   questions: QuizQuestion[]
 }
 
-export type CanvasArtifact = PresentationArtifact | QuizArtifact
+export interface VideoScene {
+  id: string
+  title: string
+  duration: number
+  caption?: string
+}
+
+export interface VideoArtifact {
+  id: string
+  type: 'video'
+  title: string
+  subject?: string
+  theme: 'midnight' | 'chalkboard' | 'porcelain' | 'warm'
+  fps?: 30 | 60
+  scenes: VideoScene[]
+  code: string
+}
+
+export type CanvasArtifact = PresentationArtifact | QuizArtifact | VideoArtifact
 
 export interface AttachmentPayload {
   name: string
@@ -74,10 +92,12 @@ export interface ChatRequest {
   messageLength?: string
   crisis?: boolean
   severe?: boolean
+  stream?: boolean
 }
 
 export interface ChatResponse {
   reply: string
+  thinking?: string
   artifact?: CanvasArtifact | null
   mood?: string
   angerScore?: number
@@ -86,6 +106,12 @@ export interface ChatResponse {
   inviteGame?: 'none' | 'chess' | 'rps' | 'quiz'
   inviteBreathing?: boolean
   memories?: MemoryItem[]
+}
+
+export interface ChatStreamCallbacks {
+  onStatus?: (stage: 'thinking' | 'canvas') => void
+  onThinking?: (delta: string) => void
+  onReply?: (delta: string) => void
 }
 
 export interface ChessMoveResponse {
@@ -109,20 +135,97 @@ export class ChatError extends Error {
   }
 }
 
-export async function sendChatMessage(payload: ChatRequest): Promise<ChatResponse> {
+function normalizeChatResponse(data: Record<string, unknown>): ChatResponse {
+  const reply = typeof data.reply === 'string' ? data.reply.trim() : ''
+  if (!reply) throw new ChatError('The reply came back empty.', 'empty')
+
+  return {
+    reply,
+    thinking: typeof data.thinking === 'string' && data.thinking.trim() ? data.thinking.trim() : undefined,
+    artifact: data.artifact && typeof data.artifact === 'object' ? (data.artifact as CanvasArtifact) : null,
+    mood: typeof data.mood === 'string' ? data.mood : undefined,
+    angerScore: typeof data.angerScore === 'number' ? data.angerScore : undefined,
+    approach: typeof data.approach === 'string' ? data.approach : undefined,
+    options: Array.isArray(data.options) ? (data.options as string[]) : [],
+    inviteGame: (data.inviteGame as ChatResponse['inviteGame']) || 'none',
+    inviteBreathing: Boolean(data.inviteBreathing),
+    memories: Array.isArray(data.memories) ? (data.memories as MemoryItem[]) : undefined,
+  }
+}
+
+export async function sendChatMessage(
+  payload: ChatRequest,
+  callbacks?: ChatStreamCallbacks
+): Promise<ChatResponse> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 55000)
+  let timer = setTimeout(() => controller.abort(), 110000)
+  const resetTimer = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => controller.abort(), 90000)
+  }
 
   try {
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, stream: Boolean(callbacks) }),
       signal: controller.signal,
     })
 
     const type = res.headers.get('content-type') || ''
+
+    if (type.includes('text/event-stream') && res.body) {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let finalPayload: Record<string, unknown> | null = null
+
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        resetTimer()
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() || ''
+
+        for (const evt of events) {
+          const dataLines = evt
+            .split('\n')
+            .filter((l) => l.startsWith('data:'))
+            .map((l) => l.slice(5).trim())
+          if (!dataLines.length) continue
+          const rawJson = dataLines.join('\n')
+          let parsed: Record<string, unknown>
+          try {
+            parsed = JSON.parse(rawJson)
+          } catch {
+            continue
+          }
+          if (parsed.type === 'status' && (parsed.stage === 'thinking' || parsed.stage === 'canvas')) {
+            callbacks?.onStatus?.(parsed.stage)
+          } else if (parsed.type === 'thinking' && typeof parsed.delta === 'string') {
+            callbacks?.onThinking?.(parsed.delta)
+          } else if (parsed.type === 'reply' && typeof parsed.delta === 'string') {
+            callbacks?.onReply?.(parsed.delta)
+          } else if (parsed.type === 'error') {
+            const msg =
+              typeof parsed.error === 'string' && parsed.error.trim()
+                ? parsed.error.trim()
+                : 'There is no server answer right now.'
+            throw new ChatError(msg, 'server')
+          } else if (parsed.type === 'done') {
+            finalPayload = parsed
+          }
+        }
+      }
+
+      if (!finalPayload) {
+        throw new ChatError('The reply stream ended early.', 'empty')
+      }
+      return normalizeChatResponse(finalPayload)
+    }
+
     if (!type.includes('application/json')) {
       throw new ChatError('There is no server answer right now.', 'server')
     }
@@ -135,20 +238,7 @@ export async function sendChatMessage(payload: ChatRequest): Promise<ChatRespons
           : 'There is no server answer right now.'
       throw new ChatError(msg, 'server')
     }
-    const reply = typeof data.reply === 'string' ? data.reply.trim() : ''
-    if (!reply) throw new ChatError('The reply came back empty.', 'empty')
-
-    return {
-      reply,
-      artifact: data.artifact && typeof data.artifact === 'object' ? data.artifact : null,
-      mood: typeof data.mood === 'string' ? data.mood : undefined,
-      angerScore: typeof data.angerScore === 'number' ? data.angerScore : undefined,
-      approach: typeof data.approach === 'string' ? data.approach : undefined,
-      options: Array.isArray(data.options) ? data.options : [],
-      inviteGame: data.inviteGame || 'none',
-      inviteBreathing: Boolean(data.inviteBreathing),
-      memories: Array.isArray(data.memories) ? data.memories : undefined,
-    }
+    return normalizeChatResponse(data)
   } catch (error) {
     if (error instanceof ChatError) throw error
     if ((error as Error)?.name === 'AbortError') {

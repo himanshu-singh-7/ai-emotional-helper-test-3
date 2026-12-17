@@ -2,12 +2,17 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import {
   ArrowUpRight,
+  Brain,
   Check,
+  ChevronDown,
+  ChevronRight,
+  Clapperboard,
   Copy,
   FileText,
   Gamepad2,
   ListChecks,
   Presentation,
+  Sparkles,
   Wind,
 } from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
@@ -117,12 +122,13 @@ export function MessageBubble({
   const activeCanvasId = useAppStore((s) => s.activeCanvasId)
   const canvasOpen = useAppStore((s) => s.canvasOpen)
   const [copied, setCopied] = React.useState(false)
+  const [thinkingOpen, setThinkingOpen] = React.useState(false)
   const isUser = message.role === 'user'
 
   const fresh = Date.now() - message.at < 8000
-  const animate = !isUser && isLast && fresh && !reduceMotion
+  const animate = !isUser && isLast && fresh && !reduceMotion && !message.streamed && !message.streaming
   const revealed = useTypewriter(message.content, animate)
-  const showTyping = animate && revealed.length < message.content.length
+  const showTyping = Boolean(message.streaming) || (animate && revealed.length < message.content.length)
 
   const copy = async () => {
     try {
@@ -223,18 +229,62 @@ export function MessageBubble({
             {clockTime(message.at)}
           </span>
         </div>
-        <div
-          className="leading-[1.72] text-ink/95"
-          style={{ fontSize }}
-        >
-          <RichText text={revealed} />
-          {showTyping && (
-            <span
-              className="ml-0.5 inline-block h-[0.95em] w-[2px] translate-y-[0.1em] bg-[hsl(var(--accent))]"
-              aria-hidden="true"
-            />
-          )}
-        </div>
+
+        {(Boolean(message.thinking) || (message.streaming && message.streamStage === 'thinking')) && (
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={() => setThinkingOpen((v) => !v)}
+              aria-expanded={thinkingOpen}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[0.75rem] transition-colors',
+                thinkingOpen
+                  ? 'border-[hsl(var(--accent))]/35 bg-[hsl(var(--accent))]/[0.08] text-ink'
+                  : 'border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] text-soft hover:border-[hsl(var(--ink))]/20 hover:text-ink'
+              )}
+            >
+              <Brain className="h-3.5 w-3.5 text-[hsl(var(--accent))]" strokeWidth={1.6} />
+              <span>
+                {message.streaming && message.streamStage === 'thinking'
+                  ? 'Thinking…'
+                  : 'Thinking'}
+              </span>
+              {thinkingOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+              )}
+            </button>
+
+            {thinkingOpen && message.thinking && (
+              <div className="mt-1.5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))]/75 px-3 py-2.5 text-[0.78rem] leading-relaxed text-soft">
+                <pre className="whitespace-pre-wrap font-sans">{message.thinking}</pre>
+              </div>
+            )}
+          </div>
+        )}
+
+        {message.streaming && message.streamStage === 'canvas' && (
+          <div className="mb-2 inline-flex items-center gap-2 rounded-md border border-[hsl(var(--accent))]/30 bg-[hsl(var(--accent))]/[0.08] px-2.5 py-1 text-[0.75rem] text-ink">
+            <Sparkles className="h-3.5 w-3.5 animate-pulse text-[hsl(var(--accent))]" />
+            <span>Building Canvas artifact…</span>
+          </div>
+        )}
+
+        {(Boolean(revealed) || !message.streaming || message.streamStage === 'writing') && (
+          <div
+            className="leading-[1.72] text-ink/95"
+            style={{ fontSize }}
+          >
+            <RichText text={revealed} />
+            {showTyping && (
+              <span
+                className="ml-0.5 inline-block h-[0.95em] w-[2px] translate-y-[0.1em] bg-[hsl(var(--accent))]"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+        )}
 
         {message.artifact && !showTyping && (
           <button
@@ -250,6 +300,8 @@ export function MessageBubble({
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent))]/14 text-[hsl(var(--accent))]">
               {message.artifact.type === 'presentation' ? (
                 <Presentation className="h-4 w-4" strokeWidth={1.65} />
+              ) : message.artifact.type === 'video' ? (
+                <Clapperboard className="h-4 w-4" strokeWidth={1.65} />
               ) : (
                 <ListChecks className="h-4 w-4" strokeWidth={1.65} />
               )}
@@ -261,7 +313,9 @@ export function MessageBubble({
               <p className="text-[0.75rem] text-soft">
                 {message.artifact.type === 'presentation'
                   ? `Presentation · ${message.artifact.slides?.length || 0} slides`
-                  : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
+                  : message.artifact.type === 'video'
+                    ? `Programmatic Video · ${message.artifact.scenes?.length || 0} scenes · ${message.artifact.scenes?.reduce((a, s) => a + (Number(s.duration) || 5), 0) || 0}s`
+                    : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
               </p>
             </div>
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-2 py-1 text-[0.75rem] font-medium text-ink">

@@ -1,4 +1,5 @@
 import { createClient } from '@libsql/client/web'
+import { DEFAULT_ADMIN_ACCOUNT } from './auth.js'
 
 let cachedClient = null
 let cachedKey = ''
@@ -80,6 +81,7 @@ export async function ensureSchema(db) {
             invite_breathing INTEGER DEFAULT 0,
             crisis INTEGER DEFAULT 0,
             artifact_json TEXT,
+            thinking TEXT,
             created_at INTEGER NOT NULL
           )`,
           `CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at ASC)`,
@@ -118,6 +120,39 @@ export async function ensureSchema(db) {
         .catch(() => {
           /* column already exists */
         })
+      await db
+        .execute(`ALTER TABLE messages ADD COLUMN thinking TEXT`)
+        .catch(() => {
+          /* column already exists */
+        })
+      const now = Date.now()
+      await db.batch(
+        [
+          {
+            sql: `INSERT OR IGNORE INTO users (id, email, name, password_hash, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?)`,
+            args: [
+              DEFAULT_ADMIN_ACCOUNT.id,
+              DEFAULT_ADMIN_ACCOUNT.email,
+              DEFAULT_ADMIN_ACCOUNT.name,
+              DEFAULT_ADMIN_ACCOUNT.passwordHash,
+              now,
+              now,
+            ],
+          },
+          {
+            sql: `INSERT OR IGNORE INTO user_memories (id, owner_id, category, memory_key, memory_value, updated_at)
+                  VALUES (?, ?, 'identity', 'preferred_name', ?, ?)`,
+            args: [
+              'mem_admin_name',
+              `user:${DEFAULT_ADMIN_ACCOUNT.id}`,
+              DEFAULT_ADMIN_ACCOUNT.name,
+              now,
+            ],
+          },
+        ],
+        'write'
+      )
     })().catch((err) => {
       schemaReadyPromise = null
       throw err
@@ -475,6 +510,12 @@ export async function getRecentCrossChatContext(env, ownerId, currentSessionId) 
 
 /* ---------------- Sessions & Messages ---------------- */
 
+export function sessionBelongsToOwner(existingOwner, ownerId) {
+  if (!existingOwner || !ownerId) return false
+  if (existingOwner === ownerId) return true
+  return ownerId.startsWith('device:') && existingOwner === ownerId.slice('device:'.length)
+}
+
 export async function syncChatTurn(
   env,
   { ownerId, sessionId, title, userMessage, assistantMessage, prediction }
@@ -487,15 +528,33 @@ export async function syncChatTurn(
     const now = Date.now()
     const safeTitle = (title || 'New conversation').slice(0, 80)
 
+    const existing = await db.execute({
+      sql: `SELECT device_id FROM sessions WHERE id = ? LIMIT 1`,
+      args: [sessionId],
+    })
+    if (existing.rows.length > 0 && !sessionBelongsToOwner(String(existing.rows[0].device_id), ownerId)) {
+      return false
+    }
+
+    const legacyDeviceId = ownerId.startsWith('device:') ? ownerId.slice('device:'.length) : ownerId
     await db.execute({
       sql: `INSERT INTO sessions (id, device_id, title, mood, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               title = CASE WHEN sessions.title = 'New conversation' THEN excluded.title ELSE sessions.title END,
               mood = COALESCE(excluded.mood, sessions.mood),
-              updated_at = excluded.updated_at`,
-      args: [sessionId, ownerId, safeTitle, prediction?.mood ?? null, now, now],
+              updated_at = excluded.updated_at
+            WHERE sessions.device_id = ? OR sessions.device_id = ?`,
+      args: [sessionId, ownerId, safeTitle, prediction?.mood ?? null, now, now, ownerId, legacyDeviceId],
     })
+
+    const verified = await db.execute({
+      sql: `SELECT device_id FROM sessions WHERE id = ? LIMIT 1`,
+      args: [sessionId],
+    })
+    if (!verified.rows.length || !sessionBelongsToOwner(String(verified.rows[0].device_id), ownerId)) {
+      return false
+    }
 
     if (userMessage?.content) {
       await db.execute({
@@ -515,8 +574,8 @@ export async function syncChatTurn(
     if (assistantMessage?.content) {
       await db.execute({
         sql: `INSERT OR IGNORE INTO messages (
-                id, session_id, role, content, mood, options_json, invite_game, invite_breathing, artifact_json, created_at
-              ) VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)`,
+                id, session_id, role, content, mood, options_json, invite_game, invite_breathing, artifact_json, thinking, created_at
+              ) VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           assistantMessage.id || makeId('msg'),
           sessionId,
@@ -527,7 +586,8 @@ export async function syncChatTurn(
             ? assistantMessage.inviteGame
             : null,
           assistantMessage.inviteBreathing ? 1 : 0,
-          assistantMessage.artifact ? JSON.stringify(assistantMessage.artifact).slice(0, 32000) : null,
+          assistantMessage.artifact ? JSON.stringify(assistantMessage.artifact).slice(0, 64000) : null,
+          assistantMessage.thinking ? String(assistantMessage.thinking).slice(0, 12000) : null,
           assistantMessage.at || now + 1,
         ],
       })
@@ -577,7 +637,7 @@ export async function getSessionsForOwner(env, ownerId) {
   })
 
   const messageRows = await db.execute({
-    sql: `SELECT m.id, m.session_id, m.role, m.content, m.mood, m.options_json, m.invite_game, m.invite_breathing, m.crisis, m.artifact_json, m.created_at
+    sql: `SELECT m.id, m.session_id, m.role, m.content, m.mood, m.options_json, m.invite_game, m.invite_breathing, m.crisis, m.artifact_json, m.thinking, m.created_at
           FROM messages m
           INNER JOIN sessions s ON s.id = m.session_id
           WHERE s.device_id IN (${placeholders})
@@ -625,6 +685,7 @@ export async function getSessionsForOwner(env, ownerId) {
       inviteGame: row.invite_game ? String(row.invite_game) : undefined,
       inviteBreathing: Boolean(row.invite_breathing),
       artifact,
+      thinking: row.thinking ? String(row.thinking) : undefined,
     })
   }
 
