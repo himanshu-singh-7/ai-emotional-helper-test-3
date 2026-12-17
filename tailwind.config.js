@@ -42,7 +42,6 @@ export default {
           foreground: "hsl(var(--card-foreground))",
         },
         ink: "hsl(var(--ink))",
-        soft: "hsl(var(--ink-soft))",
         subtle: "hsl(var(--ink-muted))",
         line: "hsl(var(--line))",
         lamp: "hsl(var(--lamp))",
@@ -81,8 +80,6 @@ export default {
         chat: "44rem",
       },
       boxShadow: {
-        soft: "0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 18px rgba(0, 0, 0, 0.06)",
-        lift: "0 2px 6px rgba(0, 0, 0, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.16)",
         inset: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
       },
       transitionTimingFunction: {

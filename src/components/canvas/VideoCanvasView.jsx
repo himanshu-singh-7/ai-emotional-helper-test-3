@@ -380,7 +380,13 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
           <span className="font-mono text-[0.75rem] tabular-nums text-soft">
             Scene {timing.sceneIndex + 1} / {timeline.scenes.length}
           </span>
-          <div className="flex items-center gap-1.5" aria-label="Video theme">
+          <div
+            className="inline-flex items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] px-2 py-1"
+            aria-label="Video palette"
+          >
+            <span className="hidden text-[0.6875rem] font-medium text-muted-ink sm:inline">
+              Theme
+            </span>
             {Object.entries(VIDEO_THEMES).map(([key, t]) => (
               <button
                 key={key}
@@ -389,10 +395,10 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
                 title={t.label}
                 aria-label={`${t.label} video theme`}
                 className={cn(
-                  'h-4 w-4 rounded-full border transition-transform',
+                  'h-3.5 w-3.5 rounded-full border transition-transform',
                   themeKey === key
-                    ? 'scale-110 border-[hsl(var(--ink))] ring-2 ring-[hsl(var(--accent))]/40'
-                    : 'border-transparent opacity-75 hover:opacity-100'
+                    ? 'scale-110 border-[hsl(var(--ink))] ring-2 ring-[hsl(var(--accent))]/45'
+                    : 'border-transparent opacity-80 hover:opacity-100'
                 )}
                 style={{ backgroundColor: t.dot }}
               />
@@ -487,20 +493,11 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
             ) : (
               <>
                 <Film className="h-3.5 w-3.5 text-[hsl(var(--accent))]" strokeWidth={1.6} />
-                <span>.webm</span>
+                <span>Export .webm</span>
               </>
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title="Fullscreen stage"
-            aria-label="Fullscreen stage"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-soft transition-colors hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
-          >
-            <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-          </button>
         </div>
       </div>
 
@@ -652,22 +649,67 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
                 </div>
               </div>
 
-              {/* Synchronized Caption */}
+              {/* Synchronized Caption + Scene Outline */}
               {(timing.scene?.caption || timing.scene?.title) && (
                 <div className="rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-ink">
-                      Scene {timing.sceneIndex + 1} · {timing.scene.title}
+                    <p className="text-[0.75rem] font-medium text-soft">
+                      Scene {timing.sceneIndex + 1}: {timing.scene.title}
                     </p>
-                    <span className="font-mono text-[0.6875rem] text-muted-ink">
+                    <span className="font-mono text-[0.75rem] tabular-nums text-muted-ink">
                       {timing.scene.duration}s
                     </span>
                   </div>
                   {timing.scene.caption && (
-                    <p className="mt-1 text-[0.875rem] leading-relaxed text-ink/90">
+                    <p className="mt-1 text-[0.875rem] leading-relaxed text-ink">
                       {timing.scene.caption}
                     </p>
                   )}
+                </div>
+              )}
+
+              {timeline.scenes.length > 1 && (
+                <div className="rounded-xl border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--card))] px-2.5 py-2.5">
+                  <p className="px-1.5 pb-1.5 text-[0.72rem] font-medium text-muted-ink">
+                    Scenes outline
+                  </p>
+                  <div className="space-y-0.5">
+                    {timeline.scenes.map((sc, idx) => {
+                      const isCurrent = idx === timing.sceneIndex
+                      return (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          onClick={() => seekTo(sc.start)}
+                          className={cn(
+                            'flex w-full items-center justify-between gap-3 rounded-md border-l-2 px-2 py-1.5 text-left transition-colors',
+                            isCurrent
+                              ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/12 text-ink'
+                              : 'border-transparent text-soft hover:bg-[hsl(var(--ink))]/[0.04] hover:text-ink'
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2 text-[0.78rem]">
+                            <span
+                              className={cn(
+                                'h-1.5 w-1.5 shrink-0 rounded-full',
+                                isCurrent ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--ink))]/20'
+                              )}
+                              aria-hidden="true"
+                            />
+                            <span className="w-4 shrink-0 font-mono text-[0.72rem] tabular-nums text-muted-ink">
+                              {idx + 1}.
+                            </span>
+                            <span className={cn('truncate', isCurrent && 'font-medium')}>
+                              {sc.title}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[0.72rem] tabular-nums text-muted-ink">
+                            {formatClock(sc.start)}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
             </div>

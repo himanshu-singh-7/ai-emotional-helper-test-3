@@ -289,6 +289,7 @@ export function MessageBubble({
         {message.artifact && !showTyping && (
           <button
             type="button"
+            data-artifact-card="true"
             onClick={() => onOpenArtifact?.(message.artifact.id)}
             className={cn(
               'mt-3 flex w-full max-w-md items-center gap-3 rounded-xl border p-3 text-left transition-colors duration-150',
@@ -326,9 +327,25 @@ export function MessageBubble({
                     : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
               </p>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-2 py-1 text-[0.75rem] font-medium text-ink">
-              <span>{canvasOpen && activeCanvasId === message.artifact.id ? 'Open' : 'View'}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <span
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[0.75rem] font-medium',
+                canvasOpen && activeCanvasId === message.artifact.id
+                  ? 'border-[hsl(var(--accent))]/40 bg-[hsl(var(--accent))]/12 text-[hsl(var(--accent))]'
+                  : 'border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] text-ink'
+              )}
+            >
+              {canvasOpen && activeCanvasId === message.artifact.id ? (
+                <>
+                  <span className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--accent))]" />
+                  <span>Viewing</span>
+                </>
+              ) : (
+                <>
+                  <span>View</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                </>
+              )}
             </span>
           </button>
         )}

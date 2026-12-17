@@ -94,9 +94,15 @@ function SessionRow({ session, active, onSelect }) {
           <span className="block w-full truncate text-[0.8125rem] font-medium leading-snug">
             {session.title}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[0.6875rem] tabular-nums text-muted-ink">
-            <span>{session.messages.length}</span>
-            <span aria-hidden="true">·</span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-[0.72rem] tabular-nums text-soft/85">
+            <span>
+              {session.messages.length === 0
+                ? 'Empty'
+                : session.messages.length === 1
+                  ? '1 msg'
+                  : `${session.messages.length} msgs`}
+            </span>
+            <span aria-hidden="true">•</span>
             <span>{relativeTime(session.updatedAt)}</span>
           </span>
         </button>
@@ -269,10 +275,13 @@ function SidebarBody({ onClose, onGoLanding }) {
             createSession()
             onClose?.()
           }}
-          className="press-scale flex h-9 w-full items-center gap-2 rounded-md bg-[hsl(var(--accent))] px-3 text-[0.8125rem] font-medium text-[hsl(var(--accent-foreground))] shadow-inset transition-opacity duration-150 hover:opacity-90"
+          className="press-scale flex h-9 w-full items-center justify-between rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] px-3 text-[0.8125rem] font-medium text-ink shadow-sm transition-colors duration-150 hover:border-[hsl(var(--ink))]/22 hover:bg-[hsl(var(--surface-2))]"
         >
-          <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>New chat</span>
+          <span className="flex items-center gap-2">
+            <Plus className="h-4 w-4 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.75} />
+            <span>New chat</span>
+          </span>
+          <span className="font-mono text-[0.6875rem] text-muted-ink">N</span>
         </button>
 
         <div className="relative">
@@ -324,12 +333,12 @@ function SidebarBody({ onClose, onGoLanding }) {
         )}
       </div>
 
-      <div className="mt-auto space-y-1.5 border-t border-[hsl(var(--ink))]/[0.08] p-3">
+      <div className="mt-auto space-y-1.5 border-t border-[hsl(var(--ink))]/[0.08] p-3 pb-4">
         <a
           href="https://findahelpline.com"
           target="_blank"
           rel="noreferrer"
-          className="flex items-start gap-2.5 rounded-lg border border-[hsl(var(--lamp))]/25 bg-[hsl(var(--lamp))]/[0.07] px-3 py-2.5 transition-colors duration-150 hover:bg-[hsl(var(--lamp))]/[0.12]"
+          className="flex items-start gap-2.5 rounded-lg border border-[hsl(var(--lamp))]/40 bg-[hsl(var(--lamp))]/[0.08] px-3 py-2.5 transition-colors duration-150 hover:bg-[hsl(var(--lamp))]/[0.14]"
         >
           <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--lamp))]" strokeWidth={1.5} />
           <span className="min-w-0">
@@ -394,8 +403,8 @@ function SidebarBody({ onClose, onGoLanding }) {
           <span>Settings</span>
         </button>
 
-        <p className="px-2.5 pt-1 text-[0.75rem] leading-snug text-muted-ink">
-          AI companion, not therapy · {user ? 'Synced' : 'Local guest'}
+        <p className="px-2.5 pb-0.5 pt-1.5 text-[0.72rem] leading-snug text-soft/85">
+          AI companion, not therapy • {user ? 'Synced' : 'Local guest'}
         </p>
       </div>
     </div>

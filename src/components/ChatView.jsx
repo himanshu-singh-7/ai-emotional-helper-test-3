@@ -111,6 +111,7 @@ export function ChatView() {
   )
 
   React.useEffect(() => {
+    if (messages.length === 0) return
     if (!hasMounted.current) {
       hasMounted.current = true
       endRef.current?.scrollIntoView({ block: 'end' })
@@ -129,7 +130,7 @@ export function ChatView() {
       aria-live="polite"
       aria-label="Conversation with Ocita"
     >
-      <div className="mx-auto flex min-h-full max-w-chat flex-col px-4 py-6 md:px-6 md:py-8">
+      <div className="mx-auto flex min-h-full max-w-chat flex-col px-4 py-3 sm:py-6 md:px-6 md:py-8">
         {messages.length === 0 ? (
           <EmptyState />
         ) : (

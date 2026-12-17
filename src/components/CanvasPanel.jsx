@@ -164,13 +164,16 @@ export function CanvasPanel() {
                   activeArtifact.type === 'presentation'
                     ? 'Download HTML slides'
                     : activeArtifact.type === 'video'
-                      ? 'Download standalone HTML video player'
+                      ? 'Download standalone HTML player'
                       : 'Download quiz Markdown'
                 }
-                aria-label="Download artifact"
-                className="icon-btn h-8 w-8"
+                aria-label="Download HTML or Markdown artifact"
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[0.72rem] font-medium text-soft transition-colors hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <span className="hidden sm:inline">
+                  {activeArtifact.type === 'quiz' ? '.md' : '.html'}
+                </span>
               </button>
               <button
                 type="button"

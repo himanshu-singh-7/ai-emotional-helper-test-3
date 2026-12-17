@@ -13,7 +13,7 @@ export function ThemeToggle({ className, showLabels = true }) {
       role="group"
       aria-label="Theme mode"
       className={cn(
-        'inline-flex h-9 items-center rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] p-0.5',
+        'inline-flex h-9 items-center rounded-lg border border-slate-300/80 bg-slate-200/70 p-0.5 dark:border-white/[0.1] dark:bg-[hsl(var(--surface-2))]',
         className
       )}
     >
@@ -26,8 +26,8 @@ export function ThemeToggle({ className, showLabels = true }) {
         className={cn(
           'inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[0.75rem] font-medium transition-colors duration-150',
           !isNight
-            ? 'bg-[hsl(var(--card))] text-ink shadow-soft'
-            : 'text-soft hover:text-ink'
+            ? 'border border-slate-400/70 bg-white text-[#0f172a] shadow-sm ring-1 ring-[#2563eb]/20'
+            : 'border border-transparent text-soft hover:text-ink'
         )}
       >
         <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -42,8 +42,8 @@ export function ThemeToggle({ className, showLabels = true }) {
         className={cn(
           'inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[0.75rem] font-medium transition-colors duration-150',
           isNight
-            ? 'bg-[hsl(var(--card))] text-ink shadow-soft'
-            : 'text-soft hover:text-ink'
+            ? 'border border-white/[0.12] bg-[hsl(var(--card))] text-ink shadow-soft'
+            : 'border border-transparent text-soft hover:text-ink'
         )}
       >
         <Moon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />

@@ -23,7 +23,7 @@ export function MoodCheckIn({ variant = 'full' }) {
       </div>
 
       <div
-        className="mt-2.5 flex flex-wrap gap-1.5"
+        className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-2"
         role="group"
         aria-label="Choose how you feel"
       >
@@ -37,17 +37,17 @@ export function MoodCheckIn({ variant = 'full' }) {
               onClick={() => setMood(selected ? null : mood.value)}
               aria-pressed={selected}
               className={cn(
-                'relative inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-[0.8125rem] transition-colors duration-150',
+                'relative inline-flex h-[26px] items-center gap-1 rounded-full border px-2 text-[0.74rem] transition-colors duration-150 sm:h-8 sm:gap-1.5 sm:px-3 sm:text-[0.78rem]',
                 selected
-                  ? 'border-[hsl(var(--accent))]/50 text-ink'
-                  : 'border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))] text-soft hover:border-[hsl(var(--ink))]/20 hover:text-ink'
+                  ? 'border-[hsl(var(--accent))]/55 text-ink'
+                  : 'border-transparent bg-[hsl(var(--ink))]/[0.05] text-soft hover:bg-[hsl(var(--ink))]/[0.09] hover:text-ink'
               )}
             >
               {selected && (
                 <motion.span
                   layoutId="mood-selected-bg"
                   transition={SPRING_SNAPPY}
-                  className="absolute inset-0 rounded-md bg-[hsl(var(--accent))]/[0.12]"
+                  className="absolute inset-0 rounded-full bg-[hsl(var(--accent))]/[0.14]"
                   aria-hidden="true"
                 />
               )}
@@ -55,7 +55,7 @@ export function MoodCheckIn({ variant = 'full' }) {
                 name={mood.icon}
                 className={cn(
                   'relative z-10 h-3.5 w-3.5 shrink-0',
-                  selected ? 'text-[hsl(var(--accent))]' : 'text-muted-ink'
+                  selected ? 'text-[hsl(var(--accent))]' : 'text-soft'
                 )}
               />
               <span className="relative z-10">{mood.label}</span>
@@ -73,7 +73,7 @@ export function MoodCheckIn({ variant = 'full' }) {
             transition={{ duration: 0.18, ease: EASE_OUT }}
             className="mt-2 text-[0.75rem] text-soft"
           >
-            Noted — replies and pacing will stay at that level
+            Noted, replies and pacing will stay at that level.
           </motion.p>
         )}
       </AnimatePresence>

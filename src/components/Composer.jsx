@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowUp, FileText, Loader2, Paperclip, X } from 'lucide-react'
+import { ArrowUp, Clapperboard, FileText, ListChecks, Loader2, Paperclip, Presentation, X } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { useChat } from '@/hooks/useChat.ts'
 import {
@@ -10,9 +10,16 @@ import {
 } from '@/lib/files.ts'
 import { cn } from '@/lib/utils'
 
+const CANVAS_SHORTCUTS = [
+  { label: 'Code video', shortLabel: 'Video', prefix: 'Make a programmatic video explaining ', icon: Clapperboard },
+  { label: 'Slides', shortLabel: 'Slides', prefix: 'Make a slide presentation on ', icon: Presentation },
+  { label: 'Study quiz', shortLabel: 'Quiz', prefix: 'Make an interactive quiz on ', icon: ListChecks },
+]
+
 export function Composer() {
   const draft = useAppStore((s) => s.draft)
   const setDraft = useAppStore((s) => s.setDraft)
+  const canvasOpen = useAppStore((s) => s.canvasOpen)
   const pendingAttachments = useAppStore((s) => s.pendingAttachments)
   const addPendingAttachments = useAppStore((s) => s.addPendingAttachments)
   const removePendingAttachment = useAppStore((s) => s.removePendingAttachment)
@@ -94,6 +101,16 @@ export function Composer() {
     if (!canSend) return
     setUploadError('')
     send(draft)
+  }
+
+  const applyShortcut = (prefix) => {
+    setDraft(prefix)
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(prefix.length, prefix.length)
+    })
   }
 
   return (
@@ -187,9 +204,9 @@ export function Composer() {
               disabled={processing || pendingAttachments.length >= MAX_ATTACHMENTS}
               aria-label="Upload file or screenshot"
               title="Attach screenshot, PDF, notes, or code"
-              className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.06] hover:text-ink disabled:opacity-45"
+              className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink/75 transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.08] hover:text-ink disabled:opacity-45"
             >
-              <Paperclip className="h-4 w-4" strokeWidth={1.6} />
+              <Paperclip className="h-4 w-4" strokeWidth={1.65} />
             </button>
 
             <label htmlFor="ocita-composer" className="sr-only">
@@ -215,8 +232,8 @@ export function Composer() {
               }}
               placeholder={
                 dragging
-                  ? 'Drop screenshot, PDF, or notes here…'
-                  : 'Write what is on your mind, or drop notes/slides…'
+                  ? 'Drop screenshot, PDF, or notes here...'
+                  : 'Message Ocita, or drop notes...'
               }
               aria-label="Message Ocita"
               className="overlay-scroll max-h-[180px] min-h-[2.5rem] flex-1 resize-none bg-transparent px-1.5 py-2 text-[0.9375rem] leading-relaxed text-ink outline-none placeholder:text-muted-ink"
@@ -225,34 +242,53 @@ export function Composer() {
               type="button"
               onClick={submit}
               disabled={!canSend}
-              aria-label={busy ? 'Ocita is replying — ready to send once finished' : 'Send message'}
-              title={busy ? 'Ocita is replying — finish typing and send once ready' : 'Send message'}
+              aria-label={busy ? 'Ocita is replying, ready to send once finished' : 'Send message'}
+              title={busy ? 'Ocita is replying, finish typing and send once ready' : 'Send message'}
               className={cn(
                 'press-scale mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150',
                 canSend
                   ? 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] shadow-inset'
-                  : 'bg-[hsl(var(--ink))]/[0.07] text-muted-ink'
+                  : 'bg-[hsl(var(--ink))]/[0.12] text-soft'
               )}
             >
               <ArrowUp className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-3 px-2.5 pb-0.5 pt-1">
-            <p className="hidden text-[0.75rem] text-muted-ink sm:block">
-              {busy ? (
-                <span>Ocita is replying — keep typing your next thought</span>
-              ) : (
-                <>
-                  <span className="kbd mr-1">Enter</span> send
-                  <span className="mx-1.5">·</span>
-                  <span className="kbd mr-1">Shift</span> + <span className="kbd mx-1">Enter</span> new
-                  line
-                  <span className="mx-1.5">·</span>
-                  <span>Attach PDF, notes, or image</span>
-                </>
-              )}
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-1.5 px-1.5 pb-0.5 pt-1.5">
+            {!busy && draft.length === 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CANVAS_SHORTCUTS.map((sc) => {
+                  const Icon = sc.icon
+                  return (
+                    <button
+                      key={sc.label}
+                      type="button"
+                      onClick={() => applyShortcut(sc.prefix)}
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2 text-[0.72rem] font-medium text-soft transition-colors hover:border-[hsl(var(--ink))]/25 hover:text-ink"
+                    >
+                      <Icon className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+                      <span>{canvasOpen ? sc.shortLabel : sc.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="hidden text-[0.75rem] text-muted-ink sm:block">
+                {busy ? (
+                  <span>Ocita is replying, keep typing your next thought</span>
+                ) : (
+                  <>
+                    <span className="kbd mr-1">Enter</span> send
+                    <span className="mx-1.5">·</span>
+                    <span className="kbd mr-1">Shift</span> + <span className="kbd mx-1">Enter</span> new
+                    line
+                    <span className="mx-1.5">·</span>
+                    <span>Attach PDF, notes, or image</span>
+                  </>
+                )}
+              </p>
+            )}
             {draft.length > 1200 && (
               <span className="ml-auto font-mono text-[0.75rem] tabular-nums text-muted-ink">
                 {draft.length}/4000
@@ -260,7 +296,7 @@ export function Composer() {
             )}
           </div>
         </div>
-        <p className="mx-auto mt-2 max-w-md text-center text-[0.75rem] leading-relaxed text-muted-ink">
+        <p className="mx-auto mt-2 max-w-[34ch] px-4 text-center text-[0.72rem] leading-relaxed text-muted-ink sm:max-w-md">
           AI companion, not a therapist. In a crisis, reach a helpline or someone you trust.
         </p>
       </div>

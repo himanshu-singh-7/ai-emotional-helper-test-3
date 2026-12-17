@@ -36,8 +36,8 @@
     --surface: 0 0% 100%;
     --surface-2: 220 20% 96%;
     --ink: 220 28% 12%;
-    --ink-soft: 220 12% 38%;
-    --ink-muted: 220 10% 48%;
+    --ink-soft: 220 14% 32%;
+    --ink-muted: 220 12% 38%;
     --line: 220 18% 14%;
     --lamp: 32 78% 42%;
     --dusk: 222 44% 52%;
@@ -87,8 +87,8 @@
     --surface: 222 24% 9%;
     --surface-2: 222 20% 13%;
     --ink: 220 24% 94%;
-    --ink-soft: 218 14% 68%;
-    --ink-muted: 218 12% 54%;
+    --ink-soft: 218 16% 74%;
+    --ink-muted: 218 14% 62%;
     --line: 220 24% 94%;
     --lamp: 34 78% 64%;
     --dusk: 224 48% 68%;
@@ -255,6 +255,28 @@
   }
   .border-line {
     border-color: hsl(var(--ink) / 0.08);
+  }
+  .shadow-soft {
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.05),
+      0 1px 2px -1px rgba(15, 23, 42, 0.06),
+      0 6px 16px -4px rgba(15, 23, 42, 0.07);
+  }
+  .dark .shadow-soft {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 4px 14px -2px rgba(0, 0, 0, 0.45);
+  }
+  .shadow-lift {
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.06),
+      0 4px 10px -2px rgba(15, 23, 42, 0.07),
+      0 20px 44px -12px rgba(15, 23, 42, 0.15);
+  }
+  .dark .shadow-lift {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.09),
+      0 18px 44px -12px rgba(0, 0, 0, 0.68);
   }
   .rise-in {
     animation: rise-in 260ms var(--ease-out) both;
