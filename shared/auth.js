@@ -27,21 +27,42 @@ export function isValidLoginIdentifier(value) {
   return EMAIL_RE.test(clean) || USERNAME_RE.test(clean)
 }
 
-export function getAuthSecret(env = {}) {
+function readEnvVar(env, key) {
   return (
-    env.AUTH_SECRET ||
-    (typeof process !== 'undefined' ? process.env?.AUTH_SECRET : '') ||
+    env?.[key] ||
+    (typeof process !== 'undefined' ? process.env?.[key] : '') ||
     ''
   ).trim()
 }
 
+export function getAuthSecret(env = {}) {
+  return readEnvVar(env, 'AUTH_SECRET')
+}
+
+function getPrivateServerSecrets(env = {}) {
+  return [
+    readEnvVar(env, 'AUTH_SECRET'),
+    readEnvVar(env, 'TURSO_AUTH_TOKEN'),
+    readEnvVar(env, 'NVIDIA_API_KEY'),
+    readEnvVar(env, 'AI_API_KEY'),
+    readEnvVar(env, 'EXPERIENTIAL_API_KEY'),
+    readEnvVar(env, 'GOOGLE_CLIENT_SECRET'),
+    readEnvVar(env, 'MICROSOFT_CLIENT_SECRET'),
+  ].filter(Boolean)
+}
+
 export function isAuthConfigured(env = {}) {
-  return getAuthSecret(env).length >= 16
+  return getAuthSecret(env).length >= 16 || getPrivateServerSecrets(env).length > 0
 }
 
 export function getSessionSecret(env = {}) {
   const configured = getAuthSecret(env)
-  return configured.length >= 16 ? configured : LOCAL_DEV_SESSION_SECRET
+  if (configured.length >= 16) return configured
+  const serverSecrets = getPrivateServerSecrets(env)
+  if (serverSecrets.length > 0) {
+    return `ocita-server-secret:${serverSecrets.join(':')}`
+  }
+  return LOCAL_DEV_SESSION_SECRET
 }
 
 export async function authenticateBuiltinAdmin(identifier, password) {

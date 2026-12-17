@@ -3,7 +3,6 @@ import {
   authenticateBuiltinAdmin,
   buildClearSessionCookie,
   buildSessionCookie,
-  getAuthSecret,
   getSessionSecret,
   hashPassword,
   isAuthConfigured,
@@ -30,16 +29,12 @@ export async function handleAuthGet({ cookieHeader = '', env = {}, isHttps = tru
   const tursoConfigured = isTursoConfigured(env)
   const providers = getOAuthProvidersStatus(env)
 
-  if (tursoConfigured && !authConfigured) {
-    return { status: 200, body: { user: null, authConfigured, tursoConfigured, providers } }
-  }
-
   const cookieUser = await readAuthUserFromCookieHeader(cookieHeader, env)
   if (!cookieUser) {
     return { status: 200, body: { user: null, authConfigured, tursoConfigured, providers } }
   }
 
-  if (!tursoConfigured) {
+  if (!tursoConfigured || cookieUser.id === DEFAULT_ADMIN_ACCOUNT.id) {
     if (cookieUser.id === DEFAULT_ADMIN_ACCOUNT.id) {
       return {
         status: 200,
@@ -89,7 +84,6 @@ export async function handleAuthPost({ body, env = {}, isHttps = true }) {
   }
 
   const tursoConfigured = isTursoConfigured(env)
-  const authConfigured = isAuthConfigured(env)
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   const password = typeof body?.password === 'string' ? body.password : ''
   const deviceId = typeof body?.deviceId === 'string' ? body.deviceId.trim() : ''
@@ -121,15 +115,23 @@ export async function handleAuthPost({ body, env = {}, isHttps = true }) {
       return { status: 500, body: { error: 'Turso database is not configured on the server.' } }
     }
 
-    if (!authConfigured) {
-      return {
-        status: 500,
-        body: { error: 'AUTH_SECRET (16+ chars) is not configured on the server.' },
-      }
-    }
-
     const existing = await findUserByEmail(env, email)
     if (!existing) {
+      const builtinAdmin = await authenticateBuiltinAdmin(email, password)
+      if (builtinAdmin) {
+        if (deviceId) {
+          await claimDeviceDataForUser(env, { userId: builtinAdmin.id, deviceId })
+        }
+        const token = await signSessionToken(
+          { sub: builtinAdmin.id, email: builtinAdmin.email, name: builtinAdmin.name },
+          getSessionSecret(env)
+        )
+        return {
+          status: 200,
+          body: { user: builtinAdmin },
+          cookie: buildSessionCookie(token, isHttps),
+        }
+      }
       return { status: 401, body: { error: 'Incorrect email/username or password.' } }
     }
     if (!existing.passwordHash) {
@@ -152,7 +154,7 @@ export async function handleAuthPost({ body, env = {}, isHttps = true }) {
     const user = { id: existing.id, email: existing.email, name: existing.name }
     const token = await signSessionToken(
       { sub: user.id, email: user.email, name: user.name },
-      getAuthSecret(env)
+      getSessionSecret(env)
     )
     return {
       status: 200,
@@ -164,12 +166,6 @@ export async function handleAuthPost({ body, env = {}, isHttps = true }) {
   if (action === 'signup') {
     if (!tursoConfigured) {
       return { status: 500, body: { error: 'Turso database is not configured on the server.' } }
-    }
-    if (!authConfigured) {
-      return {
-        status: 500,
-        body: { error: 'AUTH_SECRET (16+ chars) is not configured on the server.' },
-      }
     }
     if (!isValidEmail(email)) {
       return { status: 400, body: { error: 'Please enter a valid email address.' } }
@@ -198,7 +194,7 @@ export async function handleAuthPost({ body, env = {}, isHttps = true }) {
 
     const token = await signSessionToken(
       { sub: user.id, email: user.email, name: user.name },
-      getAuthSecret(env)
+      getSessionSecret(env)
     )
     return {
       status: 200,
