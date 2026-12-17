@@ -295,7 +295,7 @@ if (api.sceneIndex === 0) {
 Rules for programmatic video:
 - Design 4 to 14 well-paced scenes: ~30–60s (5–8 scenes) for quick concepts, or 8–14 scenes (~90–120s / 2 minutes) when asked for a deep, thorough, or 2-minute explanation. Each scene can run 4–15s with clear, spoken-style captions.
 - Write real, working, self-contained JavaScript inside \`\`\`js ... \`\`\` that branches cleanly on \`api.sceneIndex\` (0, 1, 2, ...) and animates every scene genuinely using \`api.sp\`, \`api.sub(api.sp, a, b)\`, \`api.easeOut(...)\`, \`ctx\`, diagrams, math plots, particles, bars, graphs, arrows, or step-by-step geometry/code traces specific to the requested subject!
-- Keep code modular (helper functions for repeated diagrams/steps) so long 1–2 minute videos stay clean and fit comfortably within output limits.
+- Keep code modular and concise (helper functions for repeated diagrams/steps) so long 1–2 minute videos stay clean, finish the closing code fence and </canvas> well inside the output limit.
 - Keep all coordinates inside 1280x720 with generous padding (x: 80..1200, y: 120..620) so nothing overlaps or clips. Never leave any scene blank or static.
 - Do NOT use window, document, fetch, eval, or external libraries—only ctx, api, and Math.`
   }
@@ -782,46 +782,152 @@ api.text(cur.caption || "", 640, 430, {
 });`
 }
 
-export function extractCanvasArtifact(replyText) {
-  if (!replyText) return { reply: '', artifact: null }
-  const match = replyText.match(
-    /<canvas\s+type=["'](presentation|quiz|video)["']\s*>([\s\S]*?)<\/canvas>/i
-  )
-  if (!match) return { reply: replyText.trim(), artifact: null }
+function findBalancedJsonObject(text, from = 0) {
+  const source = String(text || '')
+  const start = source.indexOf('{', from)
+  if (start === -1) return null
+  let depth = 0
+  let inString = false
+  let quote = ''
+  let escaped = false
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i]
+    if (inString) {
+      if (escaped) {
+        escaped = false
+        continue
+      }
+      if (ch === '\\') {
+        escaped = true
+        continue
+      }
+      if (ch === quote) inString = false
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      inString = true
+      quote = ch
+      continue
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        return { start, end: i, text: source.slice(start, i + 1) }
+      }
+    }
+  }
+  return null
+}
 
-  const kind = match[1].toLowerCase()
-  const rawBody = match[2].trim()
+function parseJsonLenient(text) {
+  const raw = String(text || '')
+    .replace(/^\s*```(?:json)?\s*/i, '')
+    .replace(/\s*```\s*$/i, '')
+    .trim()
+  if (!raw) return null
+  try {
+    return JSON.parse(raw)
+  } catch {
+    /* try trailing-comma cleanup */
+  }
+  try {
+    return JSON.parse(raw.replace(/,\s*([}\]])/g, '$1'))
+  } catch {
+    return null
+  }
+}
 
-  let extractedCode = ''
-  let jsonCandidate = rawBody
-  if (kind === 'video') {
-    const codeFenceMatch = rawBody.match(/```(?:js|javascript|code)?\s*\n([\s\S]*?)```/i)
-    const codeTagMatch = rawBody.match(/<code>([\s\S]*?)<\/code>/i)
-    if (codeFenceMatch) {
-      extractedCode = codeFenceMatch[1].trim()
-      jsonCandidate = rawBody.replace(codeFenceMatch[0], '').trim()
-    } else if (codeTagMatch) {
-      extractedCode = codeTagMatch[1].trim()
-      jsonCandidate = rawBody.replace(codeTagMatch[0], '').trim()
+function extractVideoPayloadParts(rawBody) {
+  const source = String(rawBody || '')
+  const jsonBlock = findBalancedJsonObject(source, 0)
+  let parsed = null
+  let remainder = source
+
+  if (jsonBlock) {
+    const candidate = parseJsonLenient(jsonBlock.text)
+    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+      parsed = candidate
+      remainder = source.slice(jsonBlock.end + 1)
     }
   }
 
-  let rawJson = jsonCandidate
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim()
+  if (!parsed) {
+    const cleaned = source
+      .replace(/^\s*```(?:json)?\s*/i, '')
+      .replace(/\s*```\s*$/i, '')
+      .trim()
+    const fallbackBlock = findBalancedJsonObject(cleaned, 0)
+    parsed = parseJsonLenient(fallbackBlock ? fallbackBlock.text : cleaned)
+    if (parsed && fallbackBlock) remainder = cleaned.slice(fallbackBlock.end + 1)
+  }
+
+  let rest = remainder.replace(/^\s+/, '')
+  if (/^```[ \t]*(?:\r?\n|$)/.test(rest)) {
+    rest = rest.replace(/^```[ \t]*(?:\r?\n)?/, '')
+  }
+
+  let extractedCode = ''
+  const jsFence = rest.match(/```(?:js|javascript|code)\b[ \t]*\r?\n([\s\S]*?)(```|$)/i)
+  if (jsFence) {
+    extractedCode = jsFence[1].trim()
+  } else {
+    const genericFence = rest.match(/```[a-zA-Z0-9_-]*[ \t]*\r?\n?([\s\S]*?)(```|$)/)
+    if (genericFence) {
+      extractedCode = genericFence[1].trim()
+    } else {
+      const codeTagMatch = rest.match(/<code>([\s\S]*?)<\/code>/i)
+      if (codeTagMatch) {
+        extractedCode = codeTagMatch[1].trim()
+      } else if (rest.trim() && !rest.trim().startsWith('```')) {
+        extractedCode = rest.trim()
+      }
+    }
+  }
+
+  return { parsed, extractedCode }
+}
+
+function isVideoCodeSyntacticallyValid(code) {
+  const source = String(code || '').trim()
+  if (!source) return false
+  if (/\bimport\s*\(/.test(source)) return false
+  try {
+    new Function('ctx', 'api', 'Math', `"use strict";\n${source}`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function extractCanvasArtifact(replyText) {
+  if (!replyText) return { reply: '', artifact: null }
+  const openMatch = replyText.match(/<canvas\s+type=["'](presentation|quiz|video)["'][^>]*>/i)
+  if (!openMatch) return { reply: replyText.trim(), artifact: null }
+
+  const kind = openMatch[1].toLowerCase()
+  const bodyStart = openMatch.index + openMatch[0].length
+  const afterOpen = replyText.slice(bodyStart)
+  const closeMatch = afterOpen.match(/<\/canvas>/i)
+  const bodyEnd = closeMatch ? bodyStart + closeMatch.index : replyText.length
+  const removeEnd = closeMatch ? bodyEnd + closeMatch[0].length : replyText.length
+  const rawBody = replyText.slice(bodyStart, bodyEnd).trim()
 
   let parsed = null
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch {
-    const objMatch = rawJson.match(/\{[\s\S]*\}/)
-    if (objMatch) {
-      try {
-        parsed = JSON.parse(objMatch[0])
-      } catch {
-        parsed = null
-      }
+  let extractedCode = ''
+  if (kind === 'video') {
+    const parts = extractVideoPayloadParts(rawBody)
+    parsed = parts.parsed
+    extractedCode = parts.extractedCode
+  } else {
+    const cleanedBody = rawBody
+      .replace(/^\s*```(?:json)?\s*/i, '')
+      .replace(/\s*```\s*$/i, '')
+      .trim()
+    parsed = parseJsonLenient(cleanedBody)
+    if (!parsed) {
+      const block = findBalancedJsonObject(cleanedBody, 0)
+      if (block) parsed = parseJsonLenient(block.text)
     }
   }
 
@@ -926,7 +1032,9 @@ export function extractCanvasArtifact(replyText) {
 
       const rawCode = extractedCode || (typeof parsed.code === 'string' ? parsed.code.trim() : '')
       const title = String(parsed.title || normalizedScenes[0].title || 'Explainer Video').slice(0, 120)
-      const code = (rawCode || synthesizeFallbackVideoCode(title, normalizedScenes)).slice(0, 48000)
+      const fallbackCode = synthesizeFallbackVideoCode(title, normalizedScenes)
+      const validCode = isVideoCodeSyntacticallyValid(rawCode) ? rawCode : fallbackCode
+      const code = validCode.slice(0, 48000)
 
       artifact = {
         id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -943,7 +1051,7 @@ export function extractCanvasArtifact(replyText) {
     }
   }
 
-  let cleanReply = replyText.replace(match[0], '').trim()
+  let cleanReply = (replyText.slice(0, openMatch.index) + replyText.slice(removeEnd)).trim()
   if (!cleanReply && artifact) {
     if (artifact.type === 'presentation') {
       cleanReply = `Put together a ${artifact.slides.length}-slide deck for "${artifact.title}"—opened it in the canvas on the right.`

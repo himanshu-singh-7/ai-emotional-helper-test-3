@@ -21,6 +21,7 @@ import {
   VIDEO_HEIGHT,
   VIDEO_THEMES,
   VIDEO_WIDTH,
+  buildFallbackVideoCode,
   buildSceneTimeline,
   compileVideoRenderer,
   renderVideoFrame,
@@ -65,6 +66,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
   const timeRef = React.useRef(currentTime)
   const lastSpokenSceneRef = React.useRef(-1)
   const exportAbortRef = React.useRef(false)
+  const exportingRef = React.useRef(false)
 
   playingRef.current = playing
   speedRef.current = speed
@@ -75,6 +77,17 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
   )
 
   const compiled = React.useMemo(() => compileVideoRenderer(activeCode), [activeCode])
+  const fallbackCode = React.useMemo(
+    () => buildFallbackVideoCode(artifact?.title || 'Explainer Video', timeline.scenes),
+    [artifact?.title, timeline.scenes]
+  )
+  const fallbackCompiled = React.useMemo(
+    () => (compiled.fn ? { fn: null, error: null } : compileVideoRenderer(fallbackCode)),
+    [compiled.fn, fallbackCode]
+  )
+  const activeCompiled = compiled.fn ? compiled : fallbackCompiled
+  const usingFallback = !compiled.fn && Boolean(fallbackCompiled.fn)
+  const codeError = compiled.fn ? null : compiled.error
 
   // Reset when switching to a different video artifact
   React.useEffect(() => {
@@ -95,26 +108,26 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
   const paintAt = React.useCallback(
     (tVal) => {
       const canvas = canvasRef.current
-      if (!canvas || !compiled.fn) return
+      if (!canvas || !activeCompiled.fn) return
       const ctx = canvas.getContext('2d')
       if (!ctx) return
       const timing = resolveSceneAtTime(timeline, tVal)
       const err = renderVideoFrame({
         ctx,
-        compiledFn: compiled.fn,
+        compiledFn: activeCompiled.fn,
         timing,
         themeKey,
         subject: artifact?.subject || artifact?.title || '',
       })
       setRuntimeError((prev) => (prev === err ? prev : err))
     },
-    [compiled.fn, timeline, themeKey, artifact?.subject, artifact?.title]
+    [activeCompiled.fn, timeline, themeKey, artifact?.subject, artifact?.title]
   )
 
   // Animation loop
   React.useEffect(() => {
-    if (!compiled.fn) {
-      setRuntimeError(compiled.error)
+    if (!activeCompiled.fn) {
+      setRuntimeError(activeCompiled.error)
       return
     }
     setRuntimeError(null)
@@ -138,7 +151,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
         timeRef.current = nextT
       }
 
-      paintAt(timeRef.current)
+      if (!exportingRef.current) paintAt(timeRef.current)
 
       if (now - lastUiSync >= 50 || !playingRef.current) {
         lastUiSync = now
@@ -151,7 +164,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
     paintAt(timeRef.current)
     rafId = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(rafId)
-  }, [compiled.fn, compiled.error, paintAt, timeline.totalDuration, exportState.active, viewMode])
+  }, [activeCompiled.fn, activeCompiled.error, paintAt, timeline.totalDuration, exportState.active, viewMode])
 
   const timing = React.useMemo(
     () => resolveSceneAtTime(timeline, currentTime),
@@ -271,18 +284,21 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
 
   const exportWebmVideo = async () => {
     const canvas = canvasRef.current
-    if (!canvas || !compiled.fn) return
+    if (!canvas || !activeCompiled.fn) return
     if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
       setExportState({
         active: false,
         pct: 0,
+        remainingSec: 0,
         error: 'WebM recording is not supported in this browser. Use Download HTML instead.',
       })
       return
     }
 
     exportAbortRef.current = false
+    playingRef.current = false
     setPlaying(false)
+    exportingRef.current = true
     const fps = 30
     const mimeCandidates = [
       'video/webm;codecs=vp9',
@@ -336,6 +352,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
     recorder.stop()
     await donePromise
     stream.getTracks().forEach((tr) => tr.stop())
+    exportingRef.current = false
 
     if (!exportAbortRef.current && chunks.length > 0) {
       const blob = new Blob(chunks, { type: mimeType })
@@ -349,7 +366,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
       a.href = url
       a.download = `${slug || 'explainer-video'}.webm`
       a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
 
     setExportState({ active: false, pct: 0, remainingSec: 0, error: '' })
@@ -530,6 +547,21 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
                       <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
                     </span>
                   </button>
+                )}
+
+                {usingFallback && codeError && !runtimeError && (
+                  <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2 rounded-lg border border-amber-300/30 bg-black/70 px-3 py-2 text-[0.72rem] text-amber-100 backdrop-blur-sm">
+                    <span className="truncate">
+                      Original code error — playing auto-generated scene fallback.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('code')}
+                      className="pointer-events-auto shrink-0 rounded bg-white/15 px-2 py-1 font-medium hover:bg-white/25"
+                    >
+                      View Code
+                    </button>
+                  </div>
                 )}
 
                 {runtimeError && (
