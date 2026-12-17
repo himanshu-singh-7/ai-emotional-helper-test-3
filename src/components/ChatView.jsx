@@ -6,6 +6,7 @@ import { useChat } from '@/hooks/useChat.ts'
 import { MessageBubble } from '@/components/MessageBubble.jsx'
 import { EmptyState } from '@/components/EmptyState.jsx'
 import { PresenceMark } from '@/components/Brand.jsx'
+import { EASE_OUT } from '@/lib/motion.ts'
 
 function TypingIndicator() {
   return (
@@ -13,7 +14,7 @@ function TypingIndicator() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.2, ease: EASE_OUT }}
       className="flex items-center gap-3"
       aria-live="polite"
     >
@@ -50,7 +51,7 @@ function ErrorBanner() {
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.2, ease: EASE_OUT }}
       className="flex items-start gap-3 rounded-lg border border-[hsl(var(--danger))]/30 bg-[hsl(var(--danger))]/[0.06] px-4 py-3"
       role="alert"
     >

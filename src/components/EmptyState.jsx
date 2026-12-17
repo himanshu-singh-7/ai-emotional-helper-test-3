@@ -91,7 +91,7 @@ export function EmptyState() {
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.4, delay: 0.08, ease: EASE_OUT }}
         className="mt-4 sm:mt-8"
       >
         <div className="grid gap-2 sm:grid-cols-2 sm:gap-2.5">
@@ -118,7 +118,7 @@ export function EmptyState() {
                   </p>
                 </div>
                 <ArrowUpRight
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-ink transition-colors duration-150 group-hover:text-ink"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-ink transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink"
                   strokeWidth={1.6}
                 />
               </motion.button>

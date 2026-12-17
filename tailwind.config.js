@@ -83,7 +83,7 @@ export default {
         inset: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
       },
       transitionTimingFunction: {
-        out: "cubic-bezier(0.22, 1, 0.36, 1)",
+        out: "cubic-bezier(0.23, 1, 0.32, 1)",
       },
     },
   },

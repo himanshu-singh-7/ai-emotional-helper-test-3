@@ -31,3 +31,17 @@ export const POPOVER_MOTION = {
   exit: { opacity: 0, scale: 0.96, y: -3 },
   transition: { duration: 0.18, ease: EASE_OUT },
 }
+
+export const ACCORDION_MOTION = {
+  initial: { opacity: 0, height: 0 },
+  animate: { opacity: 1, height: 'auto' },
+  exit: { opacity: 0, height: 0 },
+  transition: { duration: 0.22, ease: EASE_OUT },
+}
+
+export const CHIP_MOTION = {
+  initial: { opacity: 0, scale: 0.94, y: 4 },
+  animate: { opacity: 1, scale: 1, y: 0 },
+  exit: { opacity: 0, scale: 0.94, y: 2 },
+  transition: { duration: 0.16, ease: EASE_OUT },
+}

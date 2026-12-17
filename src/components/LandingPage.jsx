@@ -119,10 +119,13 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={() => onEnterChat('')}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#0f172a] px-3.5 text-[0.8125rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
+              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#0f172a] px-3.5 text-[0.8125rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
             >
               <span>{user ? 'Open Ocita' : 'Start free'}</span>
-              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <ArrowRight
+                className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                strokeWidth={1.75}
+              />
             </motion.button>
             <button
               type="button"
@@ -139,6 +142,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
             {mobileMenuOpen && (
               <motion.div
                 {...POPOVER_MOTION}
+                style={{ transformOrigin: 'top right' }}
                 className="absolute left-4 right-4 top-14 z-40 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-white/[0.1] dark:bg-[#121723] md:hidden"
               >
                 <div className="flex flex-col gap-1 text-[0.875rem] font-medium">
@@ -222,10 +226,13 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   type="button"
                   whileTap={{ scale: 0.97 }}
                   onClick={() => onEnterChat('')}
-                  className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-[#0f172a] px-5 text-[0.875rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
+                  className="group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-[#0f172a] px-5 text-[0.875rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
                 >
                   <span>Start talking</span>
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                    strokeWidth={1.75}
+                  />
                 </motion.button>
                 <a
                   href="#chats"
@@ -320,7 +327,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   Quiet controls when your head is loud
                 </h2>
                 <p className="mt-2.5 max-w-[48ch] text-[0.9375rem] leading-relaxed text-[#475569] dark:text-[#a6b1c4]">
-                  No streaks, no noisy dashboards. Every tool inside Ocita exists to lower cognitive load and turn scattered notes into clear understanding.
+                  Every control inside Ocita helps cut distractions and turn scattered notes into clear explanations.
                 </p>
               </motion.div>
 

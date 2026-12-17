@@ -21,7 +21,7 @@ import {
 import { QuizRunnerView, quizToMarkdown } from '@/components/canvas/QuizRunnerView.jsx'
 import { VideoCanvasView } from '@/components/canvas/VideoCanvasView.jsx'
 import { videoToHtml, videoToMarkdown } from '@/lib/videoRuntime.js'
-import { EASE_OUT } from '@/lib/motion.ts'
+import { EASE_DRAWER } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 function triggerDownload(filename, content, mimeType) {
@@ -107,10 +107,10 @@ export function CanvasPanel() {
     <AnimatePresence>
       {canvasOpen && activeArtifact && (
         <motion.aside
-          initial={{ opacity: 0, x: 24 }}
+          initial={{ opacity: 0, x: 32 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: 24 }}
-          transition={{ duration: 0.24, ease: EASE_OUT }}
+          exit={{ opacity: 0, x: 32 }}
+          transition={{ duration: 0.28, ease: EASE_DRAWER }}
           aria-label="Study and Presentation Canvas"
           className={cn(
             'fixed inset-0 z-40 flex h-full flex-col border-l border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))] md:static md:z-20 md:shrink-0',

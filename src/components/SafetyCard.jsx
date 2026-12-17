@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { LifeBuoy, Phone, ArrowUpRight } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { HELPLINES } from '@/lib/safety.ts'
+import { EASE_OUT } from '@/lib/motion.ts'
 
 export function SafetyCard() {
   const acknowledge = useAppStore((s) => s.acknowledgeSafety)
@@ -11,7 +12,7 @@ export function SafetyCard() {
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.3, ease: EASE_OUT }}
       role="region"
       aria-label="Support options"
       className="mx-auto w-full max-w-chat px-4 md:px-6"

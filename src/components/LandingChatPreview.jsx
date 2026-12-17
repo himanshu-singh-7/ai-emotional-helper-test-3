@@ -22,7 +22,7 @@ import {
   Wind,
 } from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
-import { EASE_OUT, SPRING_GENTLE, SPRING_SNAPPY, SPRING_TILT } from '@/lib/motion.ts'
+import { ACCORDION_MOTION, EASE_OUT, SPRING_GENTLE, SPRING_SNAPPY, SPRING_TILT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 const SAMPLE_THREADS = [
@@ -37,7 +37,7 @@ const SAMPLE_THREADS = [
     thinking:
       'Student is in freeze/overload, not laziness. Avoid planning lists right now; normalize the stall and shrink the horizon to 15 minutes or a breathing reset.',
     ocita:
-      "Staring at one slide for an hour is draining, and your brain isn't lazy, it's hitting overload. We don't have to fix Friday tonight. Want to shrink the next 15 minutes to one small thing, or take a 1-minute breath first?",
+      "Staring at one slide for an hour drains your brain because you're hitting overload. We don't have to fix Friday tonight. Want to shrink the next 15 minutes to one small thing, or take a 1-minute breath first?",
     options: ['Pick one 15-min step', 'Just let me vent first'],
     inviteBreathing: true,
     starterDraft: 'Exams are piling up and I am frozen',
@@ -262,21 +262,29 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                   aria-selected={active}
                   onClick={() => setMode(m.id)}
                   className={cn(
-                    'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[0.75rem] font-medium transition-colors',
+                    'relative inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[0.75rem] font-medium transition-colors',
                     active
-                      ? 'bg-white text-[#0f172a] shadow-sm dark:bg-[#1e293b] dark:text-[#eef2f7]'
+                      ? 'text-[#0f172a] dark:text-[#eef2f7]'
                       : 'text-[#475569] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:text-[#eef2f7]'
                   )}
                 >
+                  {active && (
+                    <motion.span
+                      layoutId="hero-mode-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-md bg-white shadow-sm dark:bg-[#1e293b]"
+                      aria-hidden="true"
+                    />
+                  )}
                   <Icon
                     className={cn(
-                      'h-3.5 w-3.5 shrink-0',
+                      'relative z-10 h-3.5 w-3.5 shrink-0',
                       active && 'text-[#2563eb] dark:text-[#6ba8ea]'
                     )}
                     strokeWidth={1.7}
                   />
-                  <span className="sm:hidden">{m.shortLabel}</span>
-                  <span className="hidden sm:inline">{m.label}</span>
+                  <span className="relative z-10 sm:hidden">{m.shortLabel}</span>
+                  <span className="relative z-10 hidden sm:inline">{m.label}</span>
                 </button>
               )
             })}
@@ -361,11 +369,15 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                             <ChevronRight className="h-3 w-3" />
                           )}
                         </button>
-                        {thinkingOpen && (
-                          <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[0.75rem] leading-relaxed text-[#334155] dark:border-white/[0.08] dark:bg-[#141b29] dark:text-[#b4bfd2]">
-                            {videoThread.thinking}
-                          </p>
-                        )}
+                        <AnimatePresence initial={false}>
+                          {thinkingOpen && (
+                            <motion.div {...ACCORDION_MOTION} className="overflow-hidden">
+                              <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[0.75rem] leading-relaxed text-[#334155] dark:border-white/[0.08] dark:bg-[#141b29] dark:text-[#b4bfd2]">
+                                {videoThread.thinking}
+                              </p>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                         <p className="text-[0.8125rem] leading-[1.6] text-[#1e293b] dark:text-[#d6dfec]">
                           {videoThread.ocita}
                         </p>
@@ -628,11 +640,15 @@ export function InteractiveChatShowcase({ onOpenChat }) {
                           <ChevronRight className="h-3.5 w-3.5 opacity-70" />
                         )}
                       </button>
-                      {showThinking && (
-                        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[0.78rem] leading-relaxed text-[#334155] dark:border-white/[0.08] dark:bg-[#141b29] dark:text-[#b4bfd2]">
-                          {active.thinking}
-                        </p>
-                      )}
+                      <AnimatePresence initial={false}>
+                        {showThinking && (
+                          <motion.div {...ACCORDION_MOTION} className="overflow-hidden">
+                            <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[0.78rem] leading-relaxed text-[#334155] dark:border-white/[0.08] dark:bg-[#141b29] dark:text-[#b4bfd2]">
+                              {active.thinking}
+                            </p>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
 
                     <p className="text-[0.9375rem] leading-[1.7] text-[#1e293b] dark:text-[#d6dfec]">
@@ -678,10 +694,13 @@ export function InteractiveChatShowcase({ onOpenChat }) {
                   type="button"
                   whileTap={{ scale: 0.97 }}
                   onClick={() => onOpenChat(active.starterDraft)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#0f172a] px-3 text-[0.75rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
+                  className="group inline-flex h-8 items-center gap-1.5 rounded-md bg-[#0f172a] px-3 text-[0.75rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
                 >
                   <span>Try this prompt</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <ArrowUpRight
+                    className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                    strokeWidth={1.75}
+                  />
                 </motion.button>
               </div>
             </motion.div>

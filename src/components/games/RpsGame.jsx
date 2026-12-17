@@ -1,6 +1,7 @@
 import React from 'react'
 import { motion } from 'framer-motion'
 import { Hand, Scissors, Mountain, RotateCcw } from 'lucide-react'
+import { EASE_OUT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 const CHOICES = [
@@ -99,7 +100,7 @@ export function RpsGame({ onWin }) {
             key={`${round.player}-${round.ai}-${scores.you}-${scores.ocita}-${scores.draws}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
             className="flex w-full items-center justify-around text-center"
           >
             <div>

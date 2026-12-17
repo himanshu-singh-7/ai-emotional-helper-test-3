@@ -1,10 +1,9 @@
 import React from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowUpRight,
   Brain,
   Check,
-  ChevronDown,
   ChevronRight,
   Clapperboard,
   Copy,
@@ -19,7 +18,7 @@ import { PresenceMark } from '@/components/Brand.jsx'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { clockTime } from '@/lib/time.ts'
 import { formatFileSize } from '@/lib/files.ts'
-import { EASE_OUT } from '@/lib/motion.ts'
+import { ACCORDION_MOTION, EASE_OUT } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
 
 function Inline({ text }) {
@@ -148,7 +147,7 @@ export function MessageBubble({
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.28, ease: EASE_OUT }}
         className="group flex justify-end"
       >
         <div className="max-w-[85%] md:max-w-[78%]">
@@ -215,7 +214,7 @@ export function MessageBubble({
     <motion.article
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.32, ease: EASE_OUT }}
       className="group flex gap-3"
       aria-label="Ocita's message"
     >
@@ -249,18 +248,27 @@ export function MessageBubble({
                   ? 'Thinking…'
                   : 'Thinking'}
               </span>
-              {thinkingOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-              ) : (
+              <motion.span
+                animate={{ rotate: thinkingOpen ? 90 : 0 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                className="inline-flex shrink-0"
+              >
                 <ChevronRight className="h-3.5 w-3.5 opacity-70" />
-              )}
+              </motion.span>
             </button>
 
-            {thinkingOpen && message.thinking && (
-              <div className="mt-1.5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))]/75 px-3 py-2.5 text-[0.78rem] leading-relaxed text-soft">
-                <pre className="whitespace-pre-wrap font-sans">{message.thinking}</pre>
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {thinkingOpen && message.thinking && (
+                <motion.div
+                  {...ACCORDION_MOTION}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-1.5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))]/75 px-3 py-2.5 text-[0.78rem] leading-relaxed text-soft">
+                    <pre className="whitespace-pre-wrap font-sans">{message.thinking}</pre>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 
@@ -278,7 +286,13 @@ export function MessageBubble({
           >
             <RichText text={revealed} />
             {showTyping && (
-              <span
+              <motion.span
+                animate={reduceMotion ? undefined : { opacity: [1, 0.25, 1] }}
+                transition={
+                  reduceMotion
+                    ? undefined
+                    : { duration: 0.9, repeat: Infinity, ease: 'easeInOut' }
+                }
                 className="ml-0.5 inline-block h-[0.95em] w-[2px] translate-y-[0.1em] bg-[hsl(var(--accent))]"
                 aria-hidden="true"
               />
@@ -292,7 +306,7 @@ export function MessageBubble({
             data-artifact-card="true"
             onClick={() => onOpenArtifact?.(message.artifact.id)}
             className={cn(
-              'mt-3 flex w-full max-w-md items-center gap-3 rounded-xl border p-3 text-left transition-colors duration-150',
+              'press-scale group/artifact mt-3 flex w-full max-w-md items-center gap-3 rounded-xl border p-3 text-left transition-colors duration-150',
               canvasOpen && activeCanvasId === message.artifact.id
                 ? 'border-[hsl(var(--accent))]/50 bg-[hsl(var(--accent))]/[0.08]'
                 : 'border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] hover:border-[hsl(var(--ink))]/22 hover:bg-[hsl(var(--surface-2))]'
@@ -343,7 +357,10 @@ export function MessageBubble({
               ) : (
                 <>
                   <span>View</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <ArrowUpRight
+                    className="h-3.5 w-3.5 transition-transform duration-150 group-hover/artifact:translate-x-0.5 group-hover/artifact:-translate-y-0.5"
+                    strokeWidth={1.6}
+                  />
                 </>
               )}
             </span>

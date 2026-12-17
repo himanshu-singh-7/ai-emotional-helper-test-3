@@ -1,5 +1,7 @@
 import React from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowUp, Clapperboard, FileText, ListChecks, Loader2, Paperclip, Presentation, X } from 'lucide-react'
+import { CHIP_MOTION, EASE_OUT } from '@/lib/motion.ts'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { useChat } from '@/hooks/useChat.ts'
 import {
@@ -151,39 +153,43 @@ export function Composer() {
 
           {(pendingAttachments.length > 0 || processing) && (
             <div className="mb-1.5 flex flex-wrap gap-2 px-1.5 pt-1">
-              {pendingAttachments.map((att) => (
-                <div
-                  key={att.id}
-                  className="group/chip flex max-w-[230px] items-center gap-2 rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] p-1.5 pr-2"
-                >
-                  {att.kind === 'image' && att.dataUrl ? (
-                    <img
-                      src={att.dataUrl}
-                      alt={att.name}
-                      className="h-8 w-8 shrink-0 rounded-md object-cover ring-1 ring-[hsl(var(--ink))]/10"
-                    />
-                  ) : (
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--accent))]/12 text-[hsl(var(--accent))]">
-                      <FileText className="h-4 w-4" strokeWidth={1.6} />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[0.75rem] font-medium text-ink">{att.name}</p>
-                    <p className="font-mono text-[0.6875rem] text-muted-ink">
-                      {att.pageCount ? `${att.pageCount}p · ` : ''}
-                      {formatFileSize(att.size)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removePendingAttachment(att.id)}
-                    aria-label={`Remove ${att.name}`}
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-ink transition-colors hover:bg-[hsl(var(--ink))]/10 hover:text-ink"
+              <AnimatePresence initial={false}>
+                {pendingAttachments.map((att) => (
+                  <motion.div
+                    key={att.id}
+                    layout="position"
+                    {...CHIP_MOTION}
+                    className="group/chip flex max-w-[230px] items-center gap-2 rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] p-1.5 pr-2"
                   >
-                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
-                </div>
-              ))}
+                    {att.kind === 'image' && att.dataUrl ? (
+                      <img
+                        src={att.dataUrl}
+                        alt={att.name}
+                        className="h-8 w-8 shrink-0 rounded-md object-cover ring-1 ring-[hsl(var(--ink))]/10"
+                      />
+                    ) : (
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--accent))]/12 text-[hsl(var(--accent))]">
+                        <FileText className="h-4 w-4" strokeWidth={1.6} />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[0.75rem] font-medium text-ink">{att.name}</p>
+                      <p className="font-mono text-[0.6875rem] text-muted-ink">
+                        {att.pageCount ? `${att.pageCount}p · ` : ''}
+                        {formatFileSize(att.size)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removePendingAttachment(att.id)}
+                      aria-label={`Remove ${att.name}`}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-ink transition-colors hover:bg-[hsl(var(--ink))]/10 hover:text-ink"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
               {processing && (
                 <div className="flex items-center gap-2 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-2.5 py-1.5 text-[0.75rem] text-soft">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[hsl(var(--accent))]" />
@@ -256,39 +262,55 @@ export function Composer() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-1.5 px-1.5 pb-0.5 pt-1.5">
-            {!busy && draft.length === 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {CANVAS_SHORTCUTS.map((sc) => {
-                  const Icon = sc.icon
-                  return (
-                    <button
-                      key={sc.label}
-                      type="button"
-                      onClick={() => applyShortcut(sc.prefix)}
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2 text-[0.72rem] font-medium text-soft transition-colors hover:border-[hsl(var(--ink))]/25 hover:text-ink"
-                    >
-                      <Icon className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
-                      <span>{canvasOpen ? sc.shortLabel : sc.label}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <p className="hidden text-[0.75rem] text-muted-ink sm:block">
-                {busy ? (
-                  <span>Ocita is replying, keep typing your next thought</span>
-                ) : (
-                  <>
-                    <span className="kbd mr-1">Enter</span> send
-                    <span className="mx-1.5">·</span>
-                    <span className="kbd mr-1">Shift</span> + <span className="kbd mx-1">Enter</span> new
-                    line
-                    <span className="mx-1.5">·</span>
-                    <span>Attach PDF, notes, or image</span>
-                  </>
-                )}
-              </p>
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              {!busy && draft.length === 0 ? (
+                <motion.div
+                  key="composer-shortcuts"
+                  initial={{ opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.15, ease: EASE_OUT }}
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  {CANVAS_SHORTCUTS.map((sc) => {
+                    const Icon = sc.icon
+                    return (
+                      <button
+                        key={sc.label}
+                        type="button"
+                        onClick={() => applyShortcut(sc.prefix)}
+                        className="press-scale inline-flex h-6 items-center gap-1 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2 text-[0.72rem] font-medium text-soft transition-colors hover:border-[hsl(var(--ink))]/25 hover:text-ink"
+                      >
+                        <Icon className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+                        <span>{canvasOpen ? sc.shortLabel : sc.label}</span>
+                      </button>
+                    )
+                  })}
+                </motion.div>
+              ) : (
+                <motion.p
+                  key={busy ? 'composer-busy' : 'composer-hints'}
+                  initial={{ opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.15, ease: EASE_OUT }}
+                  className="hidden text-[0.75rem] text-muted-ink sm:block"
+                >
+                  {busy ? (
+                    <span>Ocita is replying, keep typing your next thought</span>
+                  ) : (
+                    <>
+                      <span className="kbd mr-1">Enter</span> send
+                      <span className="mx-1.5">·</span>
+                      <span className="kbd mr-1">Shift</span> + <span className="kbd mx-1">Enter</span> new
+                      line
+                      <span className="mx-1.5">·</span>
+                      <span>Attach PDF, notes, or image</span>
+                    </>
+                  )}
+                </motion.p>
+              )}
+            </AnimatePresence>
             {draft.length > 1200 && (
               <span className="ml-auto font-mono text-[0.75rem] tabular-nums text-muted-ink">
                 {draft.length}/4000
