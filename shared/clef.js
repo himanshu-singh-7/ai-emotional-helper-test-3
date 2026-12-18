@@ -2,6 +2,8 @@ import { Chess } from 'chess.js'
 
 export const EXPERIENTIAL_BASE_URL = 'https://api.experientiallabs.ai/v1'
 export const CLEF_MODEL = 'clef'
+export const GEMINI_DECISIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/decisions'
+export const GEMINI_DECISION_MODEL = 'gemini-decision-2'
 
 const VALID_MOODS = new Set(['calm', 'anxious', 'low', 'angry', 'hopeful', 'overwhelmed', 'okay'])
 const VALID_APPROACHES = new Set(['listen', 'steady', 'honest'])
@@ -121,20 +123,51 @@ export function getClefModel(env = {}) {
   )
 }
 
-/**
- * Calls Experiential Labs' native decision endpoint (`POST /v1/systemone`) with
- * `{ model, state, questions }` and returns `data.answers` keyed by question id.
- */
-export async function callSystemOne({ state, questions, env = {}, timeoutMs = 2600 }) {
-  const apiKey = getClefKey(env)
-  if (!apiKey) return null
+export function getGeminiDecisionKey(env = {}) {
+  return (
+    env.GEMINI_API_KEY ||
+    env.GOOGLE_AI_API_KEY ||
+    (typeof process !== 'undefined'
+      ? process.env?.GEMINI_API_KEY || process.env?.GOOGLE_AI_API_KEY
+      : '') ||
+    ''
+  ).trim()
+}
 
-  const cleanState = typeof state === 'string' ? state.trim() : ''
-  if (!cleanState || !questions || typeof questions !== 'object') return null
+export function getGeminiDecisionModel(env = {}) {
+  return (
+    (
+      env.GEMINI_DECISION_MODEL ||
+      (typeof process !== 'undefined' ? process.env?.GEMINI_DECISION_MODEL : '') ||
+      GEMINI_DECISION_MODEL
+    ).trim() || GEMINI_DECISION_MODEL
+  )
+}
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+async function callGeminiDecisions({ cleanState, questions, apiKey, model, signal }) {
+  try {
+    const res = await fetch(GEMINI_DECISIONS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        model,
+        input: cleanState,
+        questions,
+      }),
+      signal,
+    })
+    if (!res.ok) return null
+    const data = await res.json().catch(() => null)
+    return data?.answers && typeof data.answers === 'object' ? data.answers : null
+  } catch {
+    return null
+  }
+}
 
+async function callExperientialSystemOne({ cleanState, questions, apiKey, model, signal }) {
   try {
     const res = await fetch(`${EXPERIENTIAL_BASE_URL}/systemone`, {
       method: 'POST',
@@ -143,16 +176,74 @@ export async function callSystemOne({ state, questions, env = {}, timeoutMs = 26
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: getClefModel(env),
+        model,
         state: cleanState,
         questions,
       }),
-      signal: controller.signal,
+      signal,
     })
-
     if (!res.ok) return null
-    const data = await res.json()
+    const data = await res.json().catch(() => null)
     return data?.answers && typeof data.answers === 'object' ? data.answers : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Calls Google Gemini Decisions (`gemini-decision-2` -> `gemini-decision-1`) and/or
+ * Experiential Labs (`clef` / `clef-flash`) single-pass System One endpoints.
+ * Returns `data.answers` keyed by question id (and tags `._decisionProvider`).
+ */
+export async function callSystemOne({ state, questions, env = {}, timeoutMs = 2600 }) {
+  const cleanState = typeof state === 'string' ? state.trim() : ''
+  if (!cleanState || !questions || typeof questions !== 'object') return null
+
+  const geminiKey = getGeminiDecisionKey(env)
+  const clefKey = getClefKey(env)
+  if (!geminiKey && !clefKey) return null
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const preferExperiential =
+      String(env.DECISION_PROVIDER || (typeof process !== 'undefined' ? process.env?.DECISION_PROVIDER : '') || '').toLowerCase() ===
+        'experiential' && Boolean(clefKey)
+
+    if (!preferExperiential && geminiKey) {
+      const primaryModel = getGeminiDecisionModel(env)
+      let answers = await callGeminiDecisions({
+        cleanState,
+        questions,
+        apiKey: geminiKey,
+        model: primaryModel,
+        signal: controller.signal,
+      })
+      if (!answers && primaryModel === 'gemini-decision-2') {
+        answers = await callGeminiDecisions({
+          cleanState,
+          questions,
+          apiKey: geminiKey,
+          model: 'gemini-decision-1',
+          signal: controller.signal,
+        })
+      }
+      if (answers) return answers
+    }
+
+    if (clefKey) {
+      const answers = await callExperientialSystemOne({
+        cleanState,
+        questions,
+        apiKey: clefKey,
+        model: getClefModel(env),
+        signal: controller.signal,
+      })
+      if (answers) return answers
+    }
+
+    return null
   } catch {
     return null
   } finally {
@@ -161,17 +252,19 @@ export async function callSystemOne({ state, questions, env = {}, timeoutMs = 26
 }
 
 function readChoiceAnswer(answers, id, validSet, fallbackValue) {
-  const val = answers?.[id]?.choice
+  const ans = answers?.[id]
+  const val = ans?.choice ?? ans?.label ?? ans?.value
   return typeof val === 'string' && validSet.has(val) ? val : fallbackValue
 }
 
 function readNoulAnswer(answers, id, fallbackValue, threshold = 0.5) {
-  const prob = answers?.[id]?.noul
-  return typeof prob === 'number' && Number.isFinite(prob) ? prob >= threshold : fallbackValue
+  const raw = answers?.[id]?.noul ?? answers?.[id]?.probability
+  if (typeof raw === 'boolean') return raw
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw >= threshold : fallbackValue
 }
 
 function readScoreAnswer(answers, id, maxIndex, fallbackValue) {
-  const raw = answers?.[id]?.score
+  const raw = answers?.[id]?.score ?? answers?.[id]?.value
   if (typeof raw !== 'number' || !Number.isFinite(raw) || maxIndex <= 0) return fallbackValue
   return Math.max(0, Math.min(1, raw / maxIndex))
 }

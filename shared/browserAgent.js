@@ -5,6 +5,7 @@ import {
   searchImages,
 } from './search.js'
 import { extractUrlsFromTurn } from './plugins.js'
+import { callSystemOne } from './clef.js'
 
 const READER_UA =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -293,45 +294,43 @@ export function deriveVisualImageQueries({ userText = '', searchQuery = '', want
   }).slice(0, 3)
 }
 
-async function discoverOfficialUrlsFromWikipedia(topic, timeoutMs = 2600) {
+async function discoverOfficialUrls(topic, timeoutMs = 2800) {
   if (!topic) return []
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const urls = []
   try {
-    const res = await fetch(
-      `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(topic)}&limit=2&format=json`,
-      { headers: { 'User-Agent': 'OcitaCompanion/1.0' }, signal: controller.signal }
-    )
-    if (!res.ok) return []
-    const data = await res.json().catch(() => null)
-    const titles = Array.isArray(data?.[1]) ? data[1].filter(Boolean) : []
-    if (!titles.length) return []
+    const [ddgRes, wikiOpenRes] = await Promise.all([
+      fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(topic)}&format=json&no_html=1`, {
+        headers: { 'User-Agent': 'OcitaCompanion/1.0' },
+        signal: controller.signal,
+      }).catch(() => null),
+      fetch(
+        `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(topic)}&limit=2&format=json`,
+        { headers: { 'User-Agent': 'OcitaCompanion/1.0' }, signal: controller.signal }
+      ).catch(() => null),
+    ])
 
-    const extRes = await fetch(
-      `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titles[0])}&prop=extlinks|info&inprop=url&ellimit=6&format=json`,
-      { headers: { 'User-Agent': 'OcitaCompanion/1.0' }, signal: controller.signal }
-    )
-    if (!extRes.ok) return []
-    const extData = await extRes.json().catch(() => ({}))
-    const page = Object.values(extData?.query?.pages || {})[0]
-    const urls = []
-    if (page?.fullurl) urls.push(page.fullurl)
-    for (const el of page?.extlinks || []) {
-      const link = el?.url || el?.['*']
-      if (
-        link &&
-        /^https?:\/\//i.test(link) &&
-        !/wikipedia\.org|wikidata\.org|wikimedia\.org|archive\.org|twitter\.com|x\.com|facebook\.com|instagram\.com/i.test(
-          link
-        )
-      ) {
-        urls.unshift(link)
-        break
+    if (ddgRes?.ok) {
+      const ddg = await ddgRes.json().catch(() => null)
+      for (const r of ddg?.Results || []) {
+        if (r?.FirstURL && isSafePublicUrl(r.FirstURL)) urls.push(r.FirstURL)
+      }
+      if (ddg?.AbstractURL && isSafePublicUrl(ddg.AbstractURL) && urls.length < 2) {
+        urls.push(ddg.AbstractURL)
       }
     }
-    return urls.slice(0, 2)
+
+    if (wikiOpenRes?.ok) {
+      const openData = await wikiOpenRes.json().catch(() => null)
+      const wikiUrl = openData?.[3]?.[0]
+      if (wikiUrl && isSafePublicUrl(wikiUrl) && !urls.includes(wikiUrl)) {
+        urls.push(wikiUrl)
+      }
+    }
+    return [...new Set(urls)].slice(0, 2)
   } catch {
-    return []
+    return urls
   } finally {
     clearTimeout(timer)
   }
@@ -365,7 +364,7 @@ export async function runBrowserReaderAgent({
     ? deriveVisualImageQueries({ userText: lastUser, searchQuery, wantCanvas })
     : []
 
-  // Collect URLs to read: explicit user URLs first, then top non-wiki official site + search links
+  // Collect URLs to read: explicit user URLs first, then official homepage + top search links
   const candidateUrls = [...userUrls]
   for (const r of searchResults || []) {
     if (r?.url && !candidateUrls.includes(r.url)) candidateUrls.push(r.url)
@@ -374,8 +373,8 @@ export async function runBrowserReaderAgent({
   const hasNonWikiCandidate = candidateUrls.some((u) => !/wikipedia\.org/i.test(u))
   if (!hasNonWikiCandidate && needsRichMedia) {
     const primaryTopic = extractProperEntities(lastUser)[0] || cleanSubjectPhrase(searchQuery || lastUser)
-    const wikiDiscovered = await discoverOfficialUrlsFromWikipedia(primaryTopic)
-    for (const u of wikiDiscovered) {
+    const discovered = await discoverOfficialUrls(primaryTopic)
+    for (const u of [...discovered].reverse()) {
       if (!candidateUrls.includes(u)) candidateUrls.unshift(u)
     }
   }
@@ -423,4 +422,59 @@ export async function runBrowserReaderAgent({
     images,
     providers,
   }
+}
+
+/**
+ * Single-pass Gemini Decision 1/2 (or Clef) browser action router:
+ * ranks up to 12 interactive DOM elements cleanly with zero text output tokens
+ * so interactive Playwright / Cloudflare Browser Run steps stay sub-250ms.
+ */
+export async function chooseBrowserActionWithDecisions({
+  goal,
+  pageUrl = '',
+  elements = [],
+  env = {},
+} = {}) {
+  const cleanGoal = cleanSnippetText(goal, 240)
+  const list = Array.isArray(elements) ? elements.slice(0, 12) : []
+  if (!cleanGoal || !list.length) return { action: 'done', index: -1, source: 'none' }
+
+  const elementMap = {}
+  const lines = list.map((el, i) => {
+    const id = `el_${i}`
+    const label = cleanSnippetText(el.label || el.text || el.ariaLabel || el.tag || `Element ${i}`, 90)
+    elementMap[id] = `${el.tag || 'button'}: ${label}`
+    return `[${id}] <${el.tag || 'button'}> "${label}"`
+  })
+  elementMap.finish = 'Goal is already satisfied on the current page'
+
+  const state = `Browser goal: ${cleanGoal}\nURL: ${pageUrl || 'unknown'}\nInteractive elements:\n${lines.join('\n')}`
+  const questions = {
+    nextAction: {
+      type: 'choice',
+      instructions: 'Pick the single best element id to click/interact with next, or finish.',
+      criteria: elementMap,
+    },
+    needsScroll: {
+      type: 'noul',
+      instructions: 'Is the target likely below the current fold and requiring a scroll first?',
+      criteria: { true: 'Scroll down needed', false: 'Visible on screen' },
+    },
+  }
+
+  const answers = await callSystemOne({ state, questions, env, timeoutMs: 2200 })
+  const picked = answers?.nextAction?.choice || answers?.nextAction?.label
+  if (picked === 'finish') return { action: 'done', index: -1, source: 'decisions' }
+  if (typeof picked === 'string' && picked.startsWith('el_')) {
+    const index = Number(picked.slice(3))
+    if (Number.isInteger(index) && index >= 0 && index < list.length) {
+      return {
+        action: answers?.needsScroll?.noul >= 0.7 ? 'scroll_and_click' : 'click',
+        index,
+        element: list[index],
+        source: 'decisions',
+      }
+    }
+  }
+  return { action: 'click', index: 0, element: list[0], source: 'heuristic' }
 }

@@ -53,11 +53,14 @@ export function getSearchProviderConfig(env = {}) {
   const brave = readEnv(env, 'BRAVE_SEARCH_API_KEY')
   const exa = readEnv(env, 'EXA_API_KEY')
 
+  const geminiKey = readEnv(env, 'GEMINI_API_KEY') || readEnv(env, 'GOOGLE_AI_API_KEY')
+
   if (tavily) return { provider: 'tavily', apiKey: tavily }
   if (brave) return { provider: 'brave', apiKey: brave }
   if (serper) return { provider: 'serper', apiKey: serper }
   if (googleKey && googleCx) return { provider: 'google_cse', apiKey: googleKey, cx: googleCx }
   if (exa) return { provider: 'exa', apiKey: exa }
+  if (geminiKey) return { provider: 'gemini_search', apiKey: geminiKey }
 
   return { provider: 'none', apiKey: '' }
 }
@@ -203,6 +206,42 @@ async function fetchProviderResults({ provider, apiKey, cx, query, maxResults, s
     if (!res.ok) return []
     const data = await res.json().catch(() => ({}))
     return normalizeSearchResults(data?.results, maxResults)
+  }
+
+  if (provider === 'gemini_search') {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent'
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `Summarize key factual details and official links for: ${query}` }] }],
+        tools: [{ google_search: {} }],
+      }),
+      signal,
+    })
+    if (!res.ok) return []
+    const data = await res.json().catch(() => ({}))
+    const cand = data?.candidates?.[0]
+    const answerText = cleanSnippetText(
+      (cand?.content?.parts || []).map((p) => p?.text || '').join(' '),
+      360
+    )
+    const chunks = cand?.groundingMetadata?.groundingChunks || []
+    const rawItems = chunks
+      .map((c, idx) =>
+        c?.web?.uri
+          ? {
+              url: c.web.uri,
+              title: c.web.title || query,
+              snippet: idx === 0 && answerText ? answerText : c.web.title || query,
+            }
+          : null
+      )
+      .filter(Boolean)
+    return normalizeSearchResults(rawItems, maxResults)
   }
 
   return []
@@ -372,11 +411,74 @@ async function fetchWikipediaImages(query, kind, maxResults, signal) {
   }
 }
 
+async function fetchOpenverseImages(query, kind, maxResults, signal) {
+  try {
+    const clean = query.replace(/\b(logo|official|portrait)\b/gi, '').trim() || query
+    const res = await fetch(
+      `https://api.openverse.org/v1/images/?q=${encodeURIComponent(clean)}&page_size=${Math.min(6, maxResults + 2)}`,
+      { headers: { 'User-Agent': WIKI_UA, Accept: 'application/json' }, signal }
+    )
+    if (!res.ok) return []
+    const data = await res.json().catch(() => ({}))
+    return normalizeImageResults(
+      (data?.results || []).map((r) => ({
+        url: r.url,
+        thumbnail: r.thumbnail,
+        title: r.title || clean,
+        source: r.source || 'openverse.org',
+        width: r.width,
+        height: r.height,
+        kind,
+        provider: 'openverse',
+      })),
+      maxResults
+    )
+  } catch {
+    return []
+  }
+}
+
+async function fetchGitHubAvatarImages(query, kind, maxResults, signal) {
+  try {
+    if (kind !== 'logo' && kind !== 'portrait') return []
+    const cleaned = query
+      .replace(/\b(logo|official|mark|icon|portrait|founder)\b/gi, '')
+      .trim()
+    if (!cleaned || cleaned.length < 3) return []
+    const q = kind === 'logo' ? `${cleaned} type:org` : cleaned
+    const res = await fetch(
+      `https://api.github.com/search/users?q=${encodeURIComponent(q)}&per_page=2`,
+      { headers: { 'User-Agent': WIKI_UA, Accept: 'application/vnd.github+json' }, signal }
+    )
+    if (!res.ok) return []
+    const data = await res.json().catch(() => ({}))
+    const normWant = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const items = (data?.items || []).filter((u) => {
+      const login = String(u?.login || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+      return login && (normWant.includes(login) || login.includes(normWant.slice(0, 6)))
+    })
+    return normalizeImageResults(
+      items.map((u) => ({
+        url: u.avatar_url ? `${u.avatar_url}&s=460` : `https://github.com/${u.login}.png?size=460`,
+        title: `${u.login} (${kind === 'logo' ? 'GitHub org mark' : 'GitHub profile'})`,
+        source: 'github.com',
+        width: 460,
+        height: 460,
+        kind,
+        provider: 'github_avatar',
+      })),
+      Math.min(2, maxResults)
+    )
+  } catch {
+    return []
+  }
+}
+
 /**
  * Queries Google/Serper/Brave image APIs when configured, or falls back seamlessly
- * to real web images from DuckDuckGo + Wikipedia Commons thumbnails (never AI generated).
+ * to real web images from GitHub, Wikipedia, Openverse CC, and DuckDuckGo (never AI generated).
  */
-export async function searchImages({ query, kind = 'photo', env = {}, maxResults = 4, timeoutMs = 4200 }) {
+export async function searchImages({ query, kind = 'photo', env = {}, maxResults = 4, timeoutMs = 4500 }) {
   const cleanQuery = cleanSnippetText(query, 140)
   if (!cleanQuery) return { provider: 'none', query: '', images: [] }
 
@@ -492,14 +594,23 @@ export async function searchImages({ query, kind = 'photo', env = {}, maxResults
       }
     }
 
-    // Zero-key web image fallback: query DuckDuckGo i.js and Wikipedia thumbnails in parallel
-    const [ddgImages, wikiImages] = await Promise.all([
+    // Zero-key cloud-resilient web image cascade:
+    // Wikipedia + GitHub avatars (logos/portraits) + Openverse (CC photos) + DuckDuckGo i.js
+    const [ddgImages, wikiImages, ghImages, openverseImages] = await Promise.all([
       fetchDuckDuckGoImages(cleanQuery, kind, maxResults, controller.signal),
       fetchWikipediaImages(cleanQuery, kind, Math.min(2, maxResults), controller.signal),
+      fetchGitHubAvatarImages(cleanQuery, kind, Math.min(2, maxResults), controller.signal),
+      kind === 'photo'
+        ? fetchOpenverseImages(cleanQuery, kind, maxResults, controller.signal)
+        : Promise.resolve([]),
     ])
 
     const combined = normalizeImageResults(
-      kind === 'logo' ? [...wikiImages, ...ddgImages] : [...ddgImages, ...wikiImages],
+      kind === 'logo'
+        ? [...wikiImages, ...ghImages, ...ddgImages]
+        : kind === 'portrait'
+          ? [...ghImages, ...ddgImages, ...wikiImages]
+          : [...ddgImages, ...openverseImages, ...wikiImages],
       maxResults
     )
     return {

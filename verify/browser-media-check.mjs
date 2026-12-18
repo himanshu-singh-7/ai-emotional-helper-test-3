@@ -10,8 +10,9 @@ import {
 } from '../shared/companion.js'
 import { DEFAULT_PLUGIN_PREFS, resolvePluginPrefs } from '../shared/plugins.js'
 import { isSafePublicUrl } from '../shared/search.js'
-import { deriveVisualImageQueries, runBrowserReaderAgent } from '../shared/browserAgent.js'
-import { heuristicPredictState } from '../shared/clef.js'
+import { chooseBrowserActionWithDecisions, deriveVisualImageQueries, runBrowserReaderAgent } from '../shared/browserAgent.js'
+import { heuristicPredictState, callSystemOne } from '../shared/clef.js'
+import { balanceTrailingDelimiters, lintVideoArtifact } from '../shared/videoLinter.js'
 import {
   buildSceneTimeline,
   compileVideoRenderer,
@@ -166,6 +167,110 @@ api.collage(["https://cdn.hackclub.com/019db4df-dc7a-7270-94b5-df621a60c7ca/spla
     images: mockBrowserContext.images,
   })
   assert.equal(err, null, `Unexpected video image render error: ${err}`)
+
+  // 4b. HyperFrames Linter, aliases, composeScene, and automatic image fallback showcase
+  const lint = lintVideoArtifact({
+    scenes: [{ id: 's1', title: 'Intro', duration: 5 }],
+    code: 'export default function render(ctx, api) { api.drawText("Hi", 120, 200, { color: api.colors.text }); }',
+    images: mockBrowserContext.images,
+  })
+  assert.equal(lint.usesImages, false)
+  assert.ok(lint.warnings.includes('grounded_images_unused_in_code'))
+  assert.equal(balanceTrailingDelimiters('if (api.sceneIndex === 0) { api.clear();'), 'if (api.sceneIndex === 0) { api.clear();\n}')
+
+  const rawVideoNoImgs = `<canvas type="video">
+{
+  "title": "Hack Club Story",
+  "subject": "Hack Club",
+  "scenes": [
+    { "id": "s1", "title": "What is Hack Club?", "duration": 5, "caption": "Teen coding clubs." },
+    { "id": "s2", "title": "Founded by Zach Latta", "duration": 5, "caption": "Started in 2014." }
+  ]
+}
+\`\`\`js
+api.composeScene();
+\`\`\`
+</canvas>`
+  const { artifact: rawVid } = extractCanvasArtifact(rawVideoNoImgs)
+  const enrichedVid = enrichCanvasWithBrowserMedia(rawVid, mockBrowserContext)
+  assert.equal(enrichedVid.scenes[0].imageUrl, 'https://hackclub.com/assets/hackClubLogoRed.svg')
+  assert.equal(enrichedVid.scenes[0].imageKind, 'logo')
+  assert.equal(enrichedVid.scenes[1].imageUrl, 'https://example.org/zach-latta.jpg')
+  assert.equal(enrichedVid.scenes[1].imageKind, 'portrait')
+
+  const composeCompiled = compileVideoRenderer(enrichedVid.code)
+  assert.equal(composeCompiled.error, null)
+  const vidTl = buildSceneTimeline(enrichedVid.scenes)
+  assert.equal(
+    renderVideoFrame({
+      ctx: mockCtx,
+      compiledFn: composeCompiled.fn,
+      timing: resolveSceneAtTime(vidTl, 1.5),
+      themeKey: 'midnight',
+      subject: 'Hack Club',
+      images: enrichedVid.images,
+    }),
+    null
+  )
+
+  // Also test image-less imperative user code triggers drawAutoVisualShowcase cleanly when grounded images exist
+  let fillCalls = 0
+  const spyCtx = { ...mockCtx, fill: () => { fillCalls++ } }
+  const textOnlyCompiled = compileVideoRenderer('api.clear(); api.drawText("No image call", 120, 220, { color: api.colors.text }); api.blurInText("Clean land", 120, 280);')
+  assert.equal(
+    renderVideoFrame({
+      ctx: spyCtx,
+      compiledFn: textOnlyCompiled.fn,
+      timing: resolveSceneAtTime(vidTl, 1.5),
+      themeKey: 'midnight',
+      subject: 'Hack Club',
+      images: enrichedVid.images,
+    }),
+    null
+  )
+  assert.ok(fillCalls >= 2, 'Expected auto visual showcase card to draw logo/media when JS omitted image calls')
+
+  // 4c. Gemini Decision 2 -> Decision 1 fallback & browser action step router test (mocked fetch)
+  const realFetch = globalThis.fetch
+  const seenModels = []
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    if (u.includes('/v1beta/decisions')) {
+      const payload = JSON.parse(init.body)
+      seenModels.push(payload.model)
+      if (payload.model === 'gemini-decision-2') {
+        return new Response('rate limited', { status: 429 })
+      }
+      return new Response(
+        JSON.stringify({
+          answers: {
+            nextAction: { choice: 'el_1' },
+            needsScroll: { noul: 0.1 },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+    return realFetch(url, init)
+  }
+  try {
+    const step = await chooseBrowserActionWithDecisions({
+      goal: 'Open the Hack Club starter guide',
+      pageUrl: 'https://hackclub.com',
+      elements: [
+        { tag: 'a', text: 'Donate' },
+        { tag: 'button', text: 'Start a club' },
+      ],
+      env: { GEMINI_API_KEY: 'AIzaTestFakeKeyForUnitCheck' },
+    })
+    assert.deepEqual(seenModels, ['gemini-decision-2', 'gemini-decision-1'])
+    assert.equal(step.action, 'click')
+    assert.equal(step.index, 1)
+    assert.equal(step.element.text, 'Start a club')
+    assert.equal(step.source, 'decisions')
+  } finally {
+    globalThis.fetch = realFetch
+  }
 }
 
 // 5. Live Browser Reader Agent smoke check against Hack Club + Zach Latta

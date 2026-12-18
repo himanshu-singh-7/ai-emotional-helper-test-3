@@ -88,6 +88,13 @@ export function buildSceneTimeline(scenes = []) {
       start,
       end,
       index,
+      layout: typeof s?.layout === 'string' ? s.layout : '',
+      imageUrl: typeof s?.imageUrl === 'string' ? s.imageUrl : '',
+      imageKind: typeof s?.imageKind === 'string' ? s.imageKind : '',
+      imageCaption: typeof s?.imageCaption === 'string' ? s.imageCaption : '',
+      imageFallbackUrl: typeof s?.imageFallbackUrl === 'string' ? s.imageFallbackUrl : '',
+      highlights: Array.isArray(s?.highlights) ? s.highlights : undefined,
+      stats: Array.isArray(s?.stats) ? s.stats : undefined,
     }
   })
 
@@ -153,6 +160,23 @@ const spring = (t) => {
   if (x === 0 || x === 1) return x
   return 1 - Math.exp(-6 * x) * Math.cos(10 * x)
 }
+const dampSpring = (t, damping = 0.72) => {
+  const x = clamp(t)
+  if (x === 0 || x === 1) return x
+  const decay = 4.5 + damping * 5
+  const freq = Math.max(4, 15 * (1 - damping * 0.55))
+  return clamp(1 - Math.exp(-decay * x) * Math.cos(freq * x), 0, 1.18)
+}
+const expoOut = (t) => {
+  const x = clamp(t)
+  return x === 1 ? 1 : 1 - Math.pow(2, -10 * x)
+}
+const power4Out = (t) => 1 - Math.pow(1 - clamp(t), 4)
+const power2InOut = (t) => {
+  const x = clamp(t)
+  return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2
+}
+const power3In = (t) => Math.pow(clamp(t), 3)
 const sub = (p, startFrac = 0, endFrac = 1) => {
   if (endFrac <= startFrac) return p >= endFrac ? 1 : 0
   return clamp((p - startFrac) / (endFrac - startFrac))
@@ -296,11 +320,21 @@ export function createVideoApi({
   fps = 30,
   onSfx,
 }) {
-  const colors = VIDEO_THEMES[themeKey] || VIDEO_THEMES.midnight
+  const baseColors = VIDEO_THEMES[themeKey] || VIDEO_THEMES.midnight
+  const colors = {
+    ...baseColors,
+    text: baseColors.ink,
+    primary: baseColors.accent,
+    secondary: baseColors.accent2,
+    card: baseColors.surface,
+    mutedText: baseColors.muted,
+  }
   const safeFps = fps === 60 ? 60 : 30
+  let usedImageCount = 0
 
   const api = {
     t: timing.t,
+    time: timing.t,
     duration: timing.duration,
     progress: timing.progress,
     fps: safeFps,
@@ -312,6 +346,7 @@ export function createVideoApi({
     scene: timing.scene,
     st: timing.st,
     sp: timing.sp,
+    sceneProgress: timing.sp,
     subject,
     images: Array.isArray(images) ? images : [],
     W: VIDEO_WIDTH,
@@ -330,7 +365,13 @@ export function createVideoApi({
     easeOut,
     easeIn,
     spring,
+    dampSpring,
+    expoOut,
+    power4Out,
+    power2InOut,
+    power3In,
     sub,
+    _getUsedImages: () => usedImageCount,
 
     sfx(type = 'pop', cueId = '') {
       if (typeof onSfx === 'function') {
@@ -1217,6 +1258,7 @@ export function createVideoApi({
 
       const p = easeOut(clamp(progress))
       if (p <= 0 || w <= 0 || h <= 0) return
+      usedImageCount++
       const a = clamp(alpha) * p
 
       // Match optional fallbackUrl from grounded artifact.images metadata if omitted by code
@@ -1330,6 +1372,7 @@ export function createVideoApi({
       } = opts
       const p = easeOut(clamp(progress))
       if (p <= 0) return
+      usedImageCount++
       const a = clamp(alpha) * p
 
       let matchedFallback = ''
@@ -1426,6 +1469,131 @@ export function createVideoApi({
           fallbackUrl: typeof it === 'object' ? it?.fallbackUrl || '' : '',
         })
       })
+    },
+
+    // HyperFrames-style word-by-word blur-resolve reveal (text settles dead still after land)
+    blurInText(str, x, y, opts = {}) {
+      const {
+        progress = 1,
+        stagger = 0.08,
+        size = 38,
+        weight = '600',
+        color = colors.ink,
+        align = 'left',
+        font = FONT_SANS,
+        alpha = 1,
+      } = opts
+      const words = String(str ?? '').trim().split(/\s+/).filter(Boolean)
+      if (!words.length) return
+      ctx.save()
+      ctx.font = `${weight} ${size}px ${font}`
+      const spaceW = ctx.measureText(' ').width
+      const widths = words.map((w) => ctx.measureText(w).width)
+      const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, words.length - 1)
+      let cursorX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = color
+      const span = Math.max(0.2, 1 - stagger * Math.max(0, words.length - 1))
+      words.forEach((word, idx) => {
+        const start = Math.min(0.85, idx * stagger)
+        const wp = expoOut(sub(progress, start, Math.min(1, start + span)))
+        ctx.globalAlpha = clamp(alpha) * wp
+        ctx.fillText(word, cursorX, y)
+        cursorX += widths[idx] + spaceW
+      })
+      ctx.restore()
+    },
+
+    // 3-frame dip cut seam pulse inspired by HyperFrames transitions
+    dipCut(strength = 0.38) {
+      const edge = timing.st < 0.12 ? 1 - timing.st / 0.12 : timing.scene.duration - timing.st < 0.12 ? 1 - (timing.scene.duration - timing.st) / 0.12 : 0
+      if (edge <= 0) return
+      ctx.save()
+      ctx.globalAlpha = clamp(edge * strength)
+      ctx.fillStyle = '#000000'
+      ctx.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT)
+      ctx.restore()
+    },
+
+    // Declarative HyperFrames Shot Composer (zero pixel math mistakes; always uses grounded images)
+    composeScene(sceneOverride = {}) {
+      const sc = { ...(timing.scene || {}), ...(sceneOverride || {}) }
+      const pEnter = expoOut(sub(timing.sp, 0, 0.32))
+      const idx = timing.sceneIndex
+      const allImgs = Array.isArray(images) ? images : []
+      const heroImg =
+        sc.imageUrl
+          ? { url: sc.imageUrl, fallbackUrl: sc.imageFallbackUrl, kind: sc.imageKind || 'photo', title: sc.imageCaption || sc.title }
+          : allImgs[idx % Math.max(1, allImgs.length)] || null
+
+      api.clear()
+      api.grid(64, 0.05)
+      api.title(sc.title || subject || 'Overview', '', pEnter, {
+        kickerText: `Scene ${idx + 1}`,
+        serif: true,
+      })
+
+      if (heroImg && heroImg.url) {
+        const cardP = power4Out(sub(timing.sp, 0.05, 0.42))
+        if (heroImg.kind === 'logo') {
+          api.logo(heroImg.url, 110, 195, 220, { progress: cardP, fallbackUrl: heroImg.fallbackUrl || '' })
+          api.callout(sc.title || '', sc.caption || '', 380, 200, 780, 240, {
+            accent: colors.accent,
+            progress: sub(timing.sp, 0.12, 0.52),
+          })
+        } else if (heroImg.kind === 'portrait') {
+          api.avatar(heroImg.url, 250, 315, 118, {
+            name: heroImg.title || sc.title,
+            role: sc.imageCaption || '',
+            progress: cardP,
+          })
+          api.callout(sc.title || '', sc.caption || '', 430, 200, 740, 240, {
+            accent: colors.accent2,
+            progress: sub(timing.sp, 0.12, 0.52),
+          })
+        } else if (idx >= 2 && allImgs.length >= 3) {
+          const strip = allImgs.slice(0, 4)
+          api.collage(strip, 84, 175, 560, 380, { progress: cardP })
+          api.callout(sc.title || '', sc.caption || '', 675, 195, 520, 340, {
+            accent: colors.accent,
+            progress: sub(timing.sp, 0.12, 0.52),
+          })
+        } else {
+          api.image(heroImg.url, 84, 175, 540, 360, {
+            zoom: 1 + 0.05 * timing.sp,
+            progress: cardP,
+            caption: heroImg.title || sc.imageCaption || '',
+            fallbackUrl: heroImg.fallbackUrl || '',
+          })
+          api.callout(sc.title || '', sc.caption || '', 655, 195, 540, 320, {
+            accent: colors.accent,
+            progress: sub(timing.sp, 0.12, 0.52),
+          })
+        }
+      } else {
+        api.card(120, 175, 1040, 380, { alpha: 0.94, radius: 18 })
+        api.callout(sc.title || 'Overview', sc.caption || '', 170, 230, 940, 240, {
+          accent: colors.accent,
+          progress: sub(timing.sp, 0.1, 0.5),
+        })
+      }
+
+      if (sc.caption) api.captionBar(sc.caption, { alpha: sub(timing.sp, 0.08, 0.35) })
+      api.dipCut(0.28)
+    },
+
+    drawText(str, x, y, opts) {
+      return api.text(str, x, y, opts)
+    },
+    drawImage(url, x, y, w, h, opts) {
+      return api.image(url, x, y, w, h, opts)
+    },
+    roundedRect(x, y, w, h, opts) {
+      return api.rect(x, y, w, h, opts)
+    },
+    fillRect(x, y, w, h, opts) {
+      return api.rect(x, y, w, h, opts)
     },
   }
 
@@ -1643,11 +1811,78 @@ export function compileVideoRenderer(code) {
   }
 }
 
+function resolveSceneAutoVisual(timing, images = []) {
+  const sc = timing?.scene || {}
+  const list = Array.isArray(images) ? images : []
+  if (sc.imageUrl) {
+    return {
+      url: sc.imageUrl,
+      fallbackUrl: sc.imageFallbackUrl || '',
+      kind: sc.imageKind || 'photo',
+      title: sc.imageCaption || sc.title || '',
+    }
+  }
+  if (!list.length) return null
+  return list[timing.sceneIndex % list.length] || list[0]
+}
+
+function drawAutoVisualShowcase(api, visual, timing, images) {
+  if (!visual?.url) return
+  const p = expoOut(sub(timing.sp, 0.06, 0.42))
+  if (p <= 0.02) return
+
+  if (visual.kind === 'logo') {
+    api.logo(visual.url, 1084, 34, 118, {
+      radius: 18,
+      pad: 14,
+      progress: p,
+      alpha: 0.96,
+    })
+  } else if (visual.kind === 'portrait') {
+    api.card(956, 26, 264, 146, { radius: 16, alpha: 0.88 * p })
+    api.avatar(visual.url, 1020, 98, 44, {
+      ringColor: api.colors.accent,
+      progress: p,
+    })
+    api.text(visual.title || api.subject || 'Featured', 1078, 86, {
+      size: 14,
+      weight: '600',
+      maxWidth: 132,
+      alpha: p,
+    })
+  } else if (timing.sceneIndex >= 2 && Array.isArray(images) && images.length >= 3) {
+    const pair = images.filter((im) => im?.url && im.kind !== 'logo').slice(0, 2)
+    if (pair.length >= 2) {
+      api.collage(pair, 916, 28, 304, 138, { cols: 2, gap: 8, radius: 10, progress: p })
+      return
+    }
+    api.image(visual.url, 948, 28, 272, 152, {
+      radius: 12,
+      zoom: 1 + 0.05 * timing.sp,
+      progress: p,
+      caption: visual.title || '',
+      fallbackUrl: visual.fallbackUrl || '',
+    })
+  } else {
+    api.image(visual.url, 948, 28, 272, 152, {
+      radius: 12,
+      zoom: 1 + 0.05 * timing.sp,
+      progress: p,
+      caption: visual.title || '',
+      fallbackUrl: visual.fallbackUrl || '',
+    })
+  }
+}
+
 export function renderVideoFrame({ ctx, compiledFn, timing, themeKey, subject, images = [], fps = 30, onSfx }) {
   const api = createVideoApi({ ctx, timing, themeKey, subject, images, fps, onSfx })
   ctx.save()
   try {
     compiledFn(ctx, api)
+    if (api._getUsedImages() === 0) {
+      const autoVisual = resolveSceneAutoVisual(timing, images)
+      if (autoVisual) drawAutoVisualShowcase(api, autoVisual, timing, images)
+    }
     return null
   } catch (err) {
     return err?.message || 'Runtime error while rendering frame.'

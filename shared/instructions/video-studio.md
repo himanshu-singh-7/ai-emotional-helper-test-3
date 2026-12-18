@@ -21,12 +21,15 @@ Every explainer video follows a visual rhythm—never a slideshow of identical b
 
 ---
 
-## 2. Real Image Rules (Zero Generated/Fake URLs)
+## 2. HyperFrames Craft & Real Image Rules (Zero Generated/Fake URLs)
 
-- **Only use real verified URLs** supplied in `REAL IMAGE ASSETS` (fetched from Google Images / Wikimedia Commons / DuckDuckGo / official page metadata by the Browser Reader Agent) or pasted directly by the user.
+Inspired by deterministic frame-seeked HyperFrames architecture, Ocita eliminates common imperative coding bugs:
+
+- **Declarative Composition (`api.composeScene()`)**: Attach `"imageUrl"`, `"imageKind"` (`"logo" | "portrait" | "photo"`), and `"imageCaption"` onto any object in `scenes[]` and call `api.composeScene()` for zero-overlap split framing with calibrated `expoOut` / `power4Out` arrivals, Ken Burns zoom, and `dipCut` transitions—or mix `api.composeScene()` cleanly with custom diagrams (`api.nodes`, `api.barChart`, `api.codeBlock`).
+- **Automatic Image Fallback & Video Linter (`shared/videoLinter.js`)**: If generated JS forgets `api.image`/`api.logo`/`api.avatar`, `renderVideoFrame` automatically renders a non-overlapping framed visual card from grounded scene assets. The linter also repairs missing `api.clear()`, unclosed trailing delimiters, and common API naming aliases automatically.
+- **Only use real verified URLs** supplied in `REAL IMAGE ASSETS` (fetched with zero keys via GitHub org/user avatars, Wikipedia/Wikimedia, Openverse CC photos, DuckDuckGo, and live page `og:image`/logo extraction, plus optional Serper/Google CSE when keys are configured) or pasted directly by the user.
 - **Never invent URLs**, guess CDN paths, or use placeholder domains like `example.com` or `via.placeholder.com`.
-- **Declare grounded assets in metadata** inside `<canvas type="video">{ ... "images": [...] }</canvas>` AND pass the exact `url` strings into `api.logo`, `api.avatar`, `api.image`, and `api.collage`.
-- Prefer crisp logos (`kind: "logo"`) in Scene 1 & closing badges, portraits (`kind: "portrait"`) for people/founders, and wide action photos (`kind: "photo"`) for workshops, projects, and galleries.
+- Prefer crisp logos (`kind: "logo"`) in Scene 1, portraits (`kind: "portrait"`) for founders/figures, and wide action photos (`kind: "photo"`) / `api.collage` for workshops, projects, and galleries.
 
 ---
 
@@ -36,13 +39,16 @@ All graphics share the `1280×720` stage with safe margins (`x: 72..1208`, `y: 1
 
 | Primitive | Best Use | Signature |
 | :--- | :--- | :--- |
+| `api.composeScene(override?)` | Zero-mistake HyperFrames split shot | Renders scene title, logo/avatar/collage, callout, caption & `dipCut` |
 | `api.logo(url, x, y, size, opts)` | Organization mark / flag / badge | `{ radius, pad, bg, springPop, progress, alpha }` |
 | `api.avatar(url, x, y, r, opts)` | Founder / scientist portrait + label | `{ name, role, ringColor, progress, alpha }` |
 | `api.image(url, x, y, w, h, opts)` | Hero photo, event shot, Ken Burns frame | `{ fit: "cover"\|"contain", zoom, panX, panY, radius, badge, caption, progress, alpha }` |
 | `api.collage(urlsOrObjs, x, y, w, h, opts)` | Progressive 2–4 image visual strip/grid | `{ cols, gap, radius, progress, alpha }` |
+| `api.blurInText(str, x, y, opts)` | Word-by-word landing headline | `{ progress, stagger, size, weight, color, align, alpha }` |
+| `api.dipCut(strength)` | Subtle 3-frame scene cut dip | `strength = 0.28` |
+| `api.expoOut` / `api.power4Out` / `api.dampSpring` | Long-tail arrivals & damped springs | `expoOut(t)`, `power4Out(t)`, `dampSpring(t, 0.72)` |
 | `api.camera(opts, fn)` | Gentle scene pan/zoom around focus | `{ zoom, panX, panY, focusX, focusY }` |
 | `api.layer(opts, fn)` | Staggered entrance offset/opacity | `{ alpha, x, y, scale, rotate }` |
-| `api.kineticText` / `api.callout` / `api.timelineTrack` / `api.barChart` | Structured narrative & quantitative visuals | See inline JS runtime header |
 
 ---
 

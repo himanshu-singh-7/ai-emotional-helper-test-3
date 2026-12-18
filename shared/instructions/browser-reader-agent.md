@@ -16,7 +16,10 @@ Operational harness specification for Ocita's live **Browser Reader Agent** + **
      - `logo`: brand mark / emblem
      - `portrait`: founders, researchers, public figures
      - `photo`: events, hardware, workshops, diagrams, landmarks
-3. **CORS-Safe Canvas Media Proxy (`/api/media`)**:
+3. **Fast Decisions Routing (`Gemini Decision 1 & 2` + `Clef` + `Search Grounding`)**:
+   - Interactive element selection (`chooseBrowserActionWithDecisions` in `shared/browserAgent.js`) and turn routing (`shared/clef.js`) support **Google Gemini Decisions (`gemini-decision-2` -> `gemini-decision-1` via `GEMINI_API_KEY`, 200 RPM / 10K RPD)** alongside **Experiential Labs (`clef` / `clef-flash` via `EXPERIENTIAL_API_KEY`)**, generating 0 output tokens.
+   - `GEMINI_API_KEY` also unlocks **Gemini Search Grounding** (`gemini-2.5-flash-lite` + `google_search` tool, up to 1,500 RPD) in `shared/search.js` alongside zero-key GitHub/Openverse/Wikipedia/DuckDuckGo media providers.
+4. **CORS-Safe Canvas Media Proxy (`/api/media`)**:
    - Proxies verified public `https://` / `http://` images through the same origin with `Access-Control-Allow-Origin: *` and `image/*` validation so `<canvas>` playback and WebM video recording never hit tainted-canvas `SecurityError`s.
 4. **Safety & Privacy Boundaries**:
    - **Strict SSRF Protection**: Reject `localhost`, `127.0.0.1`, RFC1918 private subnets, cloud metadata IPs (`169.254.*`), and non-HTTP(S) schemes on both page reader fetches and `/api/media`.

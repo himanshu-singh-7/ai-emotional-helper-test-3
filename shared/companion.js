@@ -2,6 +2,7 @@ import { detectCrisisFromTurn } from './safety.js'
 import { OPENUI_BALANCED_PROMPT } from './openui.js'
 import { extractUrlsFromTurn, resolvePluginPrefs, runTokenEconomizer } from './plugins.js'
 import { isSafePublicUrl } from './search.js'
+import { balanceTrailingDelimiters, lintVideoArtifact, repairVideoCode } from './videoLinter.js'
 
 export const DEFAULT_NVIDIA_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b'
 export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
@@ -311,15 +312,16 @@ The student wants a programmatic explainer video coded to visually teach/explain
 //   W (1280), H (720), cx (640), cy (360), fonts ({ sans, serif, mono }),
 //   colors ({ bg, surface, ink, muted, accent, accent2, green, amber, rose, purple, grid })
 // api motion & audio helpers:
-//   clamp(v, min=0, max=1), lerp(a, b, t), ease(t), easeOut(t), easeIn(t), spring(t), sub(p, startFrac, endFrac)
+//   clamp(v, min=0, max=1), lerp(a, b, t), ease(t), easeOut(t), expoOut(t), power4Out(t), power2InOut(t), dampSpring(t, 0.72), sub(p, a, b)
 //   camera({ zoom, panX, panY, focusX, focusY }, () => { ... }), layer({ alpha, x, y, scale, rotate }, () => { ... })
+//   composeScene(sceneOverride?)  <-- HyperFrames auto-layout rendering scene title, imageUrl/logo/avatar/collage, callout, caption & dipCut cleanly!
 //   sfx("pop" | "chime" | "whoosh" | "tick" | "resolve", "uniqueCueId")
 // api visual primitives:
 //   clear(), grid(step=64, alpha=0.08), title(text, subtitle?, alpha=1, { kickerText?, serif? }), kicker(label, x, y, { color?, alpha? })
-//   text(str, x, y, { size, color, align, baseline, weight, font, maxWidth, alpha })
+//   text(str, x, y, { size, color, align, baseline, weight, font, maxWidth, alpha }), blurInText(str, x, y, { progress, stagger, size, color })
 //   kineticText(str, x, y, { progress, stagger, size, weight, color, align, font, alpha })
 //   counter(from, to, x, y, { progress, decimals, prefix, suffix, size, color, align, label, alpha })
-//   callout(title, body, x, y, w, h, { accent, progress, alpha })
+//   callout(title, body, x, y, w, h, { accent, progress, alpha }), dipCut(strength=0.28)
 //   codeBlock(lines, x, y, w, h, { highlightLine, title, progress, alpha })
 //   timelineTrack(steps, x, y, w, { activeIndex, progress, alpha })
 //   arrayRow(items, x, y, { activeIndex, lowIndex, highIndex, foundIndex, cellW, cellH, gap, progress, alpha })
@@ -334,20 +336,16 @@ The student wants a programmatic explainer video coded to visually teach/explain
 //   logo(url, x, y, size, { radius, pad, bg, springPop, progress, alpha })
 //   avatar(url, x, y, r, { name, role, ringColor, progress, alpha })
 //   collage(images, x, y, w, h, { cols, gap, radius, progress, alpha })
-api.clear();
-api.grid(64, 0.06);
-const enter = api.easeOut(api.sub(api.sp, 0, 0.35));
-if (api.sp > 0.05 && api.sp < 0.12) api.sfx("pop", "s" + api.sceneIndex);
-api.title(api.scene.title, api.subject || "", enter, { kickerText: "Scene " + (api.sceneIndex + 1), serif: true });
+// Tip: attach optional "imageUrl", "imageKind" ("logo"|"portrait"|"photo"), "imageCaption" inside each scenes[] object OR call api.composeScene() alongside custom visuals (api.nodes, api.barChart, api.codeBlock) for error-free framing!
+api.composeScene();
 \`\`\`
 </canvas>
-Rules for programmatic video (Zero AI Slop):
+Rules for programmatic video (HyperFrames Craft — Zero Mistakes & Zero Slop):
 - Design 4 to 12 well-paced scenes (~30–90s, or 8–14 scenes for 2-minute deep dives). Set \`audio.music\` to \`"warm-pad"\`, \`"study-pulse"\`, \`"ambient-drone"\`, or \`"off"\`.
-- Compose multi-layered motion with \`api.camera\`, \`api.layer\`, staggered \`api.sub(api.sp, a, b)\`, \`api.kineticText\`, \`api.codeBlock\`, \`api.arrayRow\`, \`api.timelineTrack\`, \`api.callout\`, \`api.wave\`, \`api.plot\`, \`api.barChart\`, or \`api.nodes\`—never leave empty static boxes or generic placeholder circles.
-- REAL IMAGES PROGRESSIVE DIRECTION: When REAL IMAGE ASSETS are listed in context, include \`"images": [{"url":"...","title":"...","kind":"logo|portrait|photo"}]\` in the JSON metadata AND call \`api.logo(url, ...)\` for the brand/topic logo in Scene 1, \`api.avatar(url, ...)\` for founders/figures (e.g. people named in the topic), and \`api.image(...)\` / \`api.collage([...])\` so real visual density grows across later scenes. ONLY use exact verified URLs from context (never fabricate image URLs or call fetch/document).
+- HyperFrames Motion Discipline: arrive on long eases (\`api.expoOut\` / \`api.power4Out\`), land titles cleanly and hold them still so viewers can read, cut/dip cleanly between beats (\`api.dipCut()\`), and avoid generic dark empty boxes or floating decorations.
+- REAL IMAGES MANDATE: When REAL IMAGE ASSETS are listed in context, include \`"images": [{"url":"...","title":"...","kind":"logo|portrait|photo"}]\` AND set \`"imageUrl"\` / \`"imageKind"\` on your \`scenes[]\` items AND render them in code with \`api.composeScene()\` or \`api.logo\` / \`api.avatar\` / \`api.image\` / \`api.collage\` so visual richness grows across the video (Scene 1 brand logo -> founder/subject portrait -> workshop/overview collage). ONLY use verified URLs from context (never fabricate URLs or call window/document/fetch/eval).
 - Trigger subtle \`api.sfx("pop" | "chime" | "tick", "id")\` inside narrow \`api.sp\` windows on key reveals.
-- Keep all coordinates inside 1280x720 with generous padding (x: 80..1200, y: 140..640) so nothing clips or overlaps.
-- Keep code modular and concise so the closing code fence and </canvas> finish cleanly. Do NOT use window, document, fetch, eval, or external libraries.`
+- Keep all custom coordinates inside 1280x720 (x: 80..1200, y: 140..640) and finish cleanly with \`\`\` and </canvas>.`
   }
 
   const optionalCanvasHint = `CANVAS CAPABILITY: Only if the student explicitly asks to build a presentation/slides, code an explainer video/animation, or make/take a study quiz, you may output a <canvas type="presentation">{...}</canvas>, <canvas type="video">{...}\n\`\`\`js\n...\n\`\`\`</canvas>, or <canvas type="quiz">{...}</canvas> artifact block so it opens automatically in the side Canvas. Otherwise just chat normally.`
@@ -1039,29 +1037,31 @@ function isVideoCodeSyntacticallyValid(code) {
 
 function hasSubstantiveVideoDrawCalls(code) {
   return (
-    code.length >= 80 &&
-    /api\.(text|rect|circle|line|glow|card|badge|ring|arrow|grid|bar|roundRect|pill|wave|arc|polygon|path|confetti|spark|orbit)\s*\(/.test(
-      code,
-    )
+    code.length >= 16 &&
+    /api\.(composeScene|text|drawText|blurInText|kineticText|rect|roundedRect|circle|line|glow|card|badge|ring|arrow|grid|bar|roundRect|pill|wave|arc|polygon|path|confetti|spark|orbit|image|drawImage|logo|avatar|collage)\s*\(/.test(
+      code
+    ) &&
+    (code.includes('composeScene') || code.length >= 80)
   )
 }
 
 function salvageTruncatedVideoCode(rawCode) {
-  const source = String(rawCode || '').trim()
-  if (!source) return ''
-  if (isVideoCodeSyntacticallyValid(source)) return source
+  const repaired = repairVideoCode(rawCode, { ensureClear: false })
+  if (!repaired) return ''
+  if (isVideoCodeSyntacticallyValid(repaired)) return repairVideoCode(repaired, { ensureClear: true })
+
+  const balanced = balanceTrailingDelimiters(repaired)
+  if (hasSubstantiveVideoDrawCalls(balanced) && isVideoCodeSyntacticallyValid(balanced)) {
+    return repairVideoCode(balanced, { ensureClear: true })
+  }
 
   // Trim backward line-by-line until the partial JS block has real draw calls and compiles cleanly
-  const lines = source.split('\n')
+  const lines = repaired.split('\n')
   for (let cut = lines.length - 1; cut >= Math.max(1, lines.length - 18); cut--) {
-    const candidate = lines.slice(0, cut).join('\n').trim()
+    const candidate = balanceTrailingDelimiters(lines.slice(0, cut).join('\n').trim())
     if (!candidate || !hasSubstantiveVideoDrawCalls(candidate)) continue
-    if (isVideoCodeSyntacticallyValid(candidate)) return candidate
-    // Try closing 1-2 open `{` braces if truncated inside an `if`/`for` block
-    for (const suffix of ['}', '}}']) {
-      if (isVideoCodeSyntacticallyValid(`${candidate}\n${suffix}`)) {
-        return `${candidate}\n${suffix}`
-      }
+    if (isVideoCodeSyntacticallyValid(candidate)) {
+      return repairVideoCode(candidate, { ensureClear: true })
     }
   }
   return ''
@@ -1324,11 +1324,20 @@ export function extractCanvasArtifact(replyText) {
           const rawDur = Number(s.duration)
           const duration =
             Number.isFinite(rawDur) && rawDur > 0 ? Math.max(2, Math.min(60, Math.round(rawDur))) : 5
+          const sceneImg = isSafePublicUrl(s.imageUrl || s.image || '')
+          const sceneFb = isSafePublicUrl(s.imageFallbackUrl || '')
           return {
             id: String(s.id || `s${idx + 1}`).slice(0, 32),
             title: String(s.title || `Scene ${idx + 1}`).trim().slice(0, 120),
             duration,
             caption: s.caption ? String(s.caption).trim().slice(0, 420) : '',
+            ...(typeof s.layout === 'string' && s.layout ? { layout: s.layout.slice(0, 32) } : {}),
+            ...(sceneImg ? { imageUrl: sceneImg } : {}),
+            ...(sceneImg && sceneFb ? { imageFallbackUrl: sceneFb } : {}),
+            ...(sceneImg && ['logo', 'portrait', 'photo'].includes(s.imageKind)
+              ? { imageKind: s.imageKind }
+              : {}),
+            ...(sceneImg && s.imageCaption ? { imageCaption: String(s.imageCaption).slice(0, 140) } : {}),
           }
         })
 
@@ -1343,14 +1352,6 @@ export function extractCanvasArtifact(replyText) {
                 caption: parsed.subject ? `Exploring ${String(parsed.subject).slice(0, 120)}.` : '',
               },
             ]
-
-      const rawCode = extractedCode || (typeof parsed.code === 'string' ? parsed.code.trim() : '')
-      const title = String(parsed.title || normalizedScenes[0].title || 'Explainer Video').slice(0, 120)
-      const fallbackCode = synthesizeFallbackVideoCode(title, normalizedScenes)
-      const salvagedCode = salvageTruncatedVideoCode(rawCode)
-      const validCode = salvagedCode || fallbackCode
-      const code = validCode.slice(0, 48000)
-      const partialCode = !isVideoCodeSyntacticallyValid(rawCode) && rawCode ? rawCode.slice(0, 48000) : undefined
 
       const parsedImages = Array.isArray(parsed.images)
         ? parsed.images
@@ -1367,6 +1368,15 @@ export function extractCanvasArtifact(replyText) {
             .filter(Boolean)
             .slice(0, 10)
         : []
+
+      const rawCode = extractedCode || (typeof parsed.code === 'string' ? parsed.code.trim() : '')
+      const lint = lintVideoArtifact({ scenes: normalizedScenes, code: rawCode, images: parsedImages })
+      const title = String(parsed.title || normalizedScenes[0].title || 'Explainer Video').slice(0, 120)
+      const fallbackCode = synthesizeFallbackVideoCode(title, normalizedScenes)
+      const salvagedCode = salvageTruncatedVideoCode(lint.repairedCode || rawCode)
+      const validCode = salvagedCode || fallbackCode
+      const code = validCode.slice(0, 48000)
+      const partialCode = !isVideoCodeSyntacticallyValid(lint.repairedCode || rawCode) && rawCode ? rawCode.slice(0, 48000) : undefined
 
       artifact = {
         id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1439,7 +1449,34 @@ export function enrichCanvasWithBrowserMedia(artifact, browserContext) {
       })
       if (merged.length >= 10) break
     }
-    return { ...artifact, images: merged }
+
+    // Bind progressive visuals onto scenes that lack an explicit imageUrl so every scene shows real media
+    const logoPick = merged.find((m) => m.kind === 'logo') || merged[0]
+    const portraitPick = merged.find((m) => m.kind === 'portrait')
+    const photoPool = merged.filter((m) => m !== logoPick && m !== portraitPick)
+    const scenes = (artifact.scenes || []).map((sc, idx) => {
+      if (sc.imageUrl) {
+        const hit = byUrl.get(sc.imageUrl)
+        return hit?.fallbackUrl && !sc.imageFallbackUrl
+          ? { ...sc, imageFallbackUrl: hit.fallbackUrl }
+          : sc
+      }
+      let pick = null
+      if (idx === 0 && logoPick) pick = logoPick
+      else if (idx === 1 && portraitPick) pick = portraitPick
+      else if (photoPool.length > 0) pick = photoPool[(idx - (portraitPick ? 2 : 1) + photoPool.length) % photoPool.length]
+      else pick = merged[idx % merged.length]
+      if (!pick) return sc
+      return {
+        ...sc,
+        imageUrl: pick.url,
+        ...(pick.fallbackUrl ? { imageFallbackUrl: pick.fallbackUrl } : {}),
+        imageKind: pick.kind || 'photo',
+        imageCaption: pick.title || '',
+      }
+    })
+
+    return { ...artifact, images: merged, scenes }
   }
 
   if (artifact.type === 'presentation' && Array.isArray(artifact.slides)) {
