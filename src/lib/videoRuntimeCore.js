@@ -201,11 +201,98 @@ const FONT_SANS = '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystem
 const FONT_SERIF = '"Newsreader", Georgia, serif'
 const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
 
+const VIDEO_IMAGE_CACHE = new Map()
+const VIDEO_IMAGE_LISTENERS = new Set()
+
+export function onVideoImageLoaded(fn) {
+  if (typeof fn !== 'function') return () => {}
+  VIDEO_IMAGE_LISTENERS.add(fn)
+  return () => VIDEO_IMAGE_LISTENERS.delete(fn)
+}
+
+function notifyVideoImageListeners() {
+  for (const fn of VIDEO_IMAGE_LISTENERS) {
+    try {
+      fn()
+    } catch {
+      /* ignore listener errors */
+    }
+  }
+}
+
+export function resolveVideoMediaSrc(rawUrl, fallbackUrl = '') {
+  const s = String(rawUrl || '').trim()
+  if (!s) return ''
+  if (s.startsWith('data:') || s.startsWith('blob:') || s.startsWith('/api/media')) return s
+  if (!/^https?:\/\//i.test(s)) return s
+  if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+    const fb = fallbackUrl && /^https?:\/\//i.test(fallbackUrl) ? `&fallback=${encodeURIComponent(fallbackUrl)}` : ''
+    return `/api/media?url=${encodeURIComponent(s)}${fb}`
+  }
+  return s
+}
+
+function loadCachedImageEntry(rawUrl, fallbackUrl = '') {
+  const key = String(rawUrl || '').trim()
+  if (!key || typeof Image === 'undefined') {
+    return { status: 'unavailable', el: null }
+  }
+  const existing = VIDEO_IMAGE_CACHE.get(key)
+  if (existing) return existing
+
+  const entry = { status: 'loading', el: null }
+  VIDEO_IMAGE_CACHE.set(key, entry)
+
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  const src = resolveVideoMediaSrc(key, fallbackUrl)
+
+  img.onload = () => {
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      entry.status = 'loaded'
+      entry.el = img
+    } else {
+      entry.status = 'error'
+    }
+    notifyVideoImageListeners()
+  }
+
+  img.onerror = () => {
+    // If proxy failed on standalone export, try direct URL or fallback once
+    if (fallbackUrl && img.src !== fallbackUrl && !entry.triedFallback) {
+      entry.triedFallback = true
+      img.src = resolveVideoMediaSrc(fallbackUrl)
+      return
+    }
+    if (img.crossOrigin && !entry.retriedDirect) {
+      entry.retriedDirect = true
+      img.crossOrigin = null
+      img.src = key
+      return
+    }
+    entry.status = 'error'
+    notifyVideoImageListeners()
+  }
+
+  img.src = src
+  return entry
+}
+
+export function preloadVideoImages(images = []) {
+  if (!Array.isArray(images) || typeof Image === 'undefined') return
+  for (const item of images) {
+    const u = typeof item === 'string' ? item : item?.url
+    const fb = typeof item === 'object' ? item?.fallbackUrl || '' : ''
+    if (u) loadCachedImageEntry(u, fb)
+  }
+}
+
 export function createVideoApi({
   ctx,
   timing,
   themeKey = 'midnight',
   subject = '',
+  images = [],
   fps = 30,
   onSfx,
 }) {
@@ -226,6 +313,7 @@ export function createVideoApi({
     st: timing.st,
     sp: timing.sp,
     subject,
+    images: Array.isArray(images) ? images : [],
     W: VIDEO_WIDTH,
     H: VIDEO_HEIGHT,
     cx: VIDEO_WIDTH / 2,
@@ -1109,6 +1197,236 @@ export function createVideoApi({
         alpha: a,
       })
     },
+
+    image(url, x, y, w, h, opts = {}) {
+      const {
+        fit = 'cover',
+        radius = 14,
+        progress = 1,
+        alpha = 1,
+        zoom = 1,
+        panX = 0,
+        panY = 0,
+        stroke = colors.border,
+        bg = colors.surface,
+        badge = '',
+        caption = '',
+        fallbackUrl = '',
+        placeholder = '',
+      } = opts
+
+      const p = easeOut(clamp(progress))
+      if (p <= 0 || w <= 0 || h <= 0) return
+      const a = clamp(alpha) * p
+
+      // Match optional fallbackUrl from grounded artifact.images metadata if omitted by code
+      let matchedFallback = fallbackUrl
+      if (!matchedFallback && Array.isArray(images)) {
+        const hit = images.find((im) => im?.url === url && im?.fallbackUrl)
+        if (hit) matchedFallback = hit.fallbackUrl
+      }
+      const entry = loadCachedImageEntry(url, matchedFallback)
+
+      ctx.save()
+      ctx.globalAlpha *= a
+      roundRectPath(ctx, x, y, w, h, radius)
+      ctx.fillStyle = bg
+      ctx.fill()
+      ctx.clip()
+
+      if (entry.status === 'loaded' && entry.el) {
+        const iw = entry.el.naturalWidth || w
+        const ih = entry.el.naturalHeight || h
+        const scale =
+          fit === 'contain'
+            ? Math.min(w / iw, h / ih) * zoom
+            : Math.max(w / iw, h / ih) * zoom
+        const dw = iw * scale
+        const dh = ih * scale
+        const dx = x + (w - dw) / 2 + panX
+        const dy = y + (h - dh) / 2 + panY
+        try {
+          ctx.drawImage(entry.el, dx, dy, dw, dh)
+        } catch {
+          /* ignore transient decode errors */
+        }
+      } else {
+        const grad = ctx.createLinearGradient(x, y, x + w, y + h)
+        grad.addColorStop(0, colors.surface)
+        grad.addColorStop(1, colors.bg)
+        ctx.fillStyle = grad
+        ctx.fillRect(x, y, w, h)
+        const label = String(placeholder || caption || badge || 'Visual').slice(0, 32)
+        ctx.fillStyle = colors.muted
+        ctx.font = `500 15px ${FONT_SANS}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(label, x + w / 2, y + h / 2)
+      }
+
+      if (caption) {
+        const barH = Math.min(54, Math.max(34, h * 0.22))
+        const capGrad = ctx.createLinearGradient(0, y + h - barH - 16, 0, y + h)
+        capGrad.addColorStop(0, 'rgba(8, 11, 18, 0)')
+        capGrad.addColorStop(1, 'rgba(8, 11, 18, 0.84)')
+        ctx.fillStyle = capGrad
+        ctx.fillRect(x, y + h - barH - 16, w, barH + 16)
+        ctx.fillStyle = '#f8fafc'
+        ctx.font = `500 14px ${FONT_SANS}`
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'bottom'
+        ctx.fillText(String(caption).slice(0, 64), x + 16, y + h - 12, w - 32)
+      }
+      ctx.restore()
+
+      if (stroke) {
+        ctx.save()
+        ctx.globalAlpha *= a
+        roundRectPath(ctx, x, y, w, h, radius)
+        ctx.strokeStyle = stroke
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      if (badge) {
+        api.badge(badge, x + 16 + Math.min(180, badge.length * 4.5), y + 22, colors.accent)
+      }
+    },
+
+    logo(url, x, y, size = 120, opts = {}) {
+      const {
+        radius = 20,
+        pad = 16,
+        bg = 'rgba(255, 255, 255, 0.96)',
+        stroke = colors.border,
+        progress = 1,
+        alpha = 1,
+        springPop = true,
+      } = opts
+      const s = springPop ? lerp(0.84, 1, spring(progress)) : 1
+      const w = size * s
+      const ox = x + (size - w) / 2
+      const oy = y + (size - w) / 2
+      api.card(ox, oy, w, w, { fill: bg, stroke, radius, alpha: clamp(alpha) * easeOut(clamp(progress)) })
+      api.image(url, ox + pad, oy + pad, Math.max(20, w - pad * 2), Math.max(20, w - pad * 2), {
+        fit: 'contain',
+        radius: Math.max(6, radius - 6),
+        bg: 'transparent',
+        stroke: '',
+        progress,
+        alpha,
+        placeholder: subject || 'Logo',
+      })
+    },
+
+    avatar(url, x, y, r = 64, opts = {}) {
+      const {
+        name = '',
+        role = '',
+        ringColor = colors.accent,
+        progress = 1,
+        alpha = 1,
+      } = opts
+      const p = easeOut(clamp(progress))
+      if (p <= 0) return
+      const a = clamp(alpha) * p
+
+      let matchedFallback = ''
+      if (Array.isArray(images)) {
+        const hit = images.find((im) => im?.url === url && im?.fallbackUrl)
+        if (hit) matchedFallback = hit.fallbackUrl
+      }
+      const entry = loadCachedImageEntry(url, matchedFallback)
+
+      ctx.save()
+      ctx.globalAlpha *= a
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.fillStyle = colors.surface
+      ctx.fill()
+      ctx.save()
+      ctx.clip()
+
+      if (entry.status === 'loaded' && entry.el) {
+        const iw = entry.el.naturalWidth || r * 2
+        const ih = entry.el.naturalHeight || r * 2
+        const scale = Math.max((r * 2) / iw, (r * 2) / ih)
+        const dw = iw * scale
+        const dh = ih * scale
+        try {
+          ctx.drawImage(entry.el, x - dw / 2, y - dh / 2, dw, dh)
+        } catch {
+          /* ignore */
+        }
+      } else {
+        ctx.fillStyle = colors.accent
+        ctx.font = `600 ${Math.round(r * 0.55)}px ${FONT_SANS}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        const initials = String(name || subject || '?')
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || '')
+          .join('')
+        ctx.fillText(initials || '?', x, y)
+      }
+      ctx.restore()
+
+      ctx.beginPath()
+      ctx.arc(x, y, r + 1.5, 0, Math.PI * 2)
+      ctx.strokeStyle = ringColor
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.restore()
+
+      if (name) {
+        api.text(name, x, y + r + 24, {
+          size: 19,
+          weight: '600',
+          color: colors.ink,
+          align: 'center',
+          alpha: a,
+        })
+      }
+      if (role) {
+        api.text(role, x, y + r + 48, {
+          size: 14,
+          weight: '400',
+          color: colors.muted,
+          align: 'center',
+          alpha: a,
+        })
+      }
+    },
+
+    collage(items = [], x, y, w, h, opts = {}) {
+      const list = (Array.isArray(items) ? items : []).slice(0, 4)
+      if (!list.length) return
+      const { cols = Math.min(2, list.length), gap = 14, radius = 14, progress = 1, alpha = 1 } = opts
+      const rows = Math.ceil(list.length / Math.max(1, cols))
+      const cellW = (w - gap * (cols - 1)) / cols
+      const cellH = (h - gap * (rows - 1)) / rows
+      list.forEach((it, idx) => {
+        const u = typeof it === 'string' ? it : it?.url
+        if (!u) return
+        const col = idx % cols
+        const row = Math.floor(idx / cols)
+        const itemP = easeOut(sub(progress, idx * 0.1, Math.min(1, idx * 0.1 + 0.55)))
+        const cxCell = x + col * (cellW + gap)
+        const cyCell = y + row * (cellH + gap) + (1 - itemP) * 16
+        api.image(u, cxCell, cyCell, cellW, cellH, {
+          radius,
+          fit: 'cover',
+          zoom: 1 + 0.04 * timing.sp,
+          progress: itemP,
+          alpha,
+          caption: typeof it === 'object' ? it?.caption || it?.title || '' : '',
+          fallbackUrl: typeof it === 'object' ? it?.fallbackUrl || '' : '',
+        })
+      })
+    },
   }
 
   return api
@@ -1325,8 +1643,8 @@ export function compileVideoRenderer(code) {
   }
 }
 
-export function renderVideoFrame({ ctx, compiledFn, timing, themeKey, subject, fps = 30, onSfx }) {
-  const api = createVideoApi({ ctx, timing, themeKey, subject, fps, onSfx })
+export function renderVideoFrame({ ctx, compiledFn, timing, themeKey, subject, images = [], fps = 30, onSfx }) {
+  const api = createVideoApi({ ctx, timing, themeKey, subject, images, fps, onSfx })
   ctx.save()
   try {
     compiledFn(ctx, api)

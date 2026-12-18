@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import fs from 'fs'
 import path from 'path'
 
-const API_ROUTES = new Set(['auth', 'chat', 'chess', 'health', 'sessions'])
+const API_ROUTES = new Set(['auth', 'browser', 'chat', 'chess', 'health', 'media', 'sessions'])
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -59,6 +59,20 @@ function devApiPlugin() {
                 res.setHeader('Content-Type', 'application/json')
               }
               res.end(JSON.stringify(payload))
+              return this
+            },
+            send(payload) {
+              if (!res.headersSent) {
+                res.statusCode = statusCode
+              }
+              res.end(payload)
+              return this
+            },
+            end(payload) {
+              if (!res.headersSent) {
+                res.statusCode = statusCode
+              }
+              res.end(payload)
               return this
             },
           }

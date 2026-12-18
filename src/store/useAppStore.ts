@@ -166,7 +166,7 @@ const defaultPreferences: Preferences = {
     openui: true,
     canvasStudio: true,
     webSearch: true,
-    browser: false,
+    browser: true,
   },
 }
 
@@ -535,7 +535,24 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 4,
+      version: 5,
+      migrate: (persisted, version) => {
+        if (persisted && typeof persisted === 'object' && version < 5) {
+          const p = persisted as { prefs?: Partial<Preferences> }
+          return {
+            ...persisted,
+            prefs: {
+              ...(p.prefs || {}),
+              plugins: {
+                ...defaultPreferences.plugins,
+                ...(p.prefs?.plugins || {}),
+                browser: true,
+              },
+            },
+          }
+        }
+        return persisted as AppState
+      },
       partialize: (state) => ({
         deviceId: state.deviceId,
         sessions: state.sessions.slice(0, 60).map((s) => ({

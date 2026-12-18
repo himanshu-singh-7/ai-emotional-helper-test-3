@@ -24,6 +24,7 @@ export function videoToHtml(artifact) {
     fps: artifact?.fps === 60 ? 60 : 30,
     audio: artifact?.audio || { music: 'warm-pad', sfx: true },
     scenes: artifact?.scenes || [],
+    images: artifact?.images || [],
     code: artifact?.code || '',
   }).replace(/<\/script/gi, '<\\/script')
 
@@ -130,7 +131,7 @@ function loop(now) {
   const timing = resolveSceneAtTime(timeline, curTime);
   if (playing && soundOn) audio.onSceneChange(timing.sceneIndex, timeline.scenes.length);
   if (compiled.fn) renderVideoFrame({
-    ctx, compiledFn: compiled.fn, timing, themeKey: ARTIFACT.theme, subject: ARTIFACT.subject, fps: ARTIFACT.fps || 30,
+    ctx, compiledFn: compiled.fn, timing, themeKey: ARTIFACT.theme, subject: ARTIFACT.subject, images: ARTIFACT.images || [], fps: ARTIFACT.fps || 30,
     onSfx: (type, key) => { if (playing && soundOn) audio.playSfx(type, key); },
   });
   scrub.value = String(Math.round((curTime / (timeline.totalDuration || 1)) * 1000));

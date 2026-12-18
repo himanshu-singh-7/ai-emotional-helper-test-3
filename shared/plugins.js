@@ -11,7 +11,7 @@ export const DEFAULT_PLUGIN_PREFS = {
   openui: true,
   canvasStudio: true,
   webSearch: true,
-  browser: false,
+  browser: true,
 }
 
 export const OCITA_PLUGINS = [
@@ -53,11 +53,11 @@ export const OCITA_PLUGINS = [
   {
     id: 'browser',
     name: 'Browser Reader Agent',
-    origin: 'Extensible Slot',
+    origin: 'Built-in Agent',
     summary:
-      'Modular browser hook for reading live URLs and study pages in-session (wired cleanly for the upcoming browser runtime).',
-    defaultEnabled: false,
-    capabilities: ['open_url', 'read_page', 'extract_notes'],
+      'Reads live web pages/URLs and grounds presentations and explainer videos with real web & Google images.',
+    defaultEnabled: true,
+    capabilities: ['open_url', 'read_page', 'real_images', 'extract_notes'],
   },
 ]
 
@@ -72,7 +72,7 @@ export function resolvePluginPrefs(raw = {}) {
     openui: raw?.openui !== false,
     canvasStudio: raw?.canvasStudio !== false,
     webSearch: raw?.webSearch !== false,
-    browser: raw?.browser === true,
+    browser: raw?.browser !== false,
   }
 }
 
@@ -139,12 +139,16 @@ export function runTokenEconomizer({
   messages,
   resumeDraft,
   hasUrls = false,
+  hasBrowserContext = false,
 }) {
   const economizerOn = plugins.tokenEconomizer !== false
   const enableCanvas = !crisis && wantCanvas !== 'none'
   const enableOpenUi = shouldEnableOpenUiForTurn({ plugins, crisis, wantCanvas, messages })
   const enableSearch = !crisis && plugins.webSearch && Boolean(hasSearchResults)
-  const enableBrowser = !crisis && plugins.browser && hasUrls
+  const enableBrowser =
+    !crisis &&
+    plugins.browser &&
+    (hasUrls || hasBrowserContext || wantCanvas === 'video' || wantCanvas === 'presentation')
 
   const prunedTools = []
   if (economizerOn) {

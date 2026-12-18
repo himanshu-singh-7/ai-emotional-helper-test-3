@@ -27,6 +27,8 @@ import {
   buildFallbackVideoCode,
   buildSceneTimeline,
   compileVideoRenderer,
+  onVideoImageLoaded,
+  preloadVideoImages,
   renderVideoFrame,
   resolveSceneAtTime,
 } from '@/lib/videoRuntime.js'
@@ -129,6 +131,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
     setPlaying(true)
     lastSpokenSceneRef.current = -1
     audioRef.current?.resetCues()
+    preloadVideoImages(artifact?.images || [])
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
     }
@@ -169,6 +172,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
         timing,
         themeKey,
         subject: artifact?.subject || artifact?.title || '',
+        images: artifact?.images || [],
         fps,
         onSfx: triggerAudio && soundEnabledRef.current
           ? (type, key) => audioRef.current?.playSfx(type, key)
@@ -176,7 +180,7 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
       })
       setRuntimeError((prev) => (prev === err ? prev : err))
     },
-    [activeCompiled.fn, timeline, themeKey, artifact?.subject, artifact?.title, fps]
+    [activeCompiled.fn, timeline, themeKey, artifact?.subject, artifact?.title, artifact?.images, fps]
   )
 
   // Animation loop
@@ -220,7 +224,15 @@ export function VideoCanvasView({ artifact, onAskOcita }) {
 
     paintAt(timeRef.current, { triggerAudio: false })
     rafId = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(rafId)
+    const unsubImages = onVideoImageLoaded(() => {
+      if (!playingRef.current && !exportingRef.current) {
+        paintAt(timeRef.current, { triggerAudio: false })
+      }
+    })
+    return () => {
+      cancelAnimationFrame(rafId)
+      unsubImages()
+    }
   }, [activeCompiled.fn, activeCompiled.error, paintAt, timeline.totalDuration, exportState.active, viewMode])
 
   const timing = React.useMemo(

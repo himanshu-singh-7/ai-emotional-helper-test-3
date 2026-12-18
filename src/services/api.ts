@@ -50,11 +50,22 @@ export interface SlideStep {
 
 export interface PresentationSlide {
   id: string
-  layout: SlideLayout
+  layout: SlideLayout | 'gallery'
   kicker?: string
   title: string
   subtitle?: string
   highlight?: string
+  imageUrl?: string
+  imageFallbackUrl?: string
+  imageKind?: 'logo' | 'portrait' | 'photo'
+  imageAlt?: string
+  imageCaption?: string
+  gallery?: Array<{
+    url: string
+    fallbackUrl?: string
+    caption?: string
+    alt?: string
+  }>
   bullets: string[]
   metrics?: SlideMetric[]
   compare?: {
@@ -112,6 +123,12 @@ export interface VideoArtifact {
     sfx?: boolean
   }
   scenes: VideoScene[]
+  images?: Array<{
+    url: string
+    fallbackUrl?: string
+    title?: string
+    kind?: 'logo' | 'portrait' | 'photo'
+  }>
   code: string
   incomplete?: boolean
   partialCode?: string
@@ -178,6 +195,8 @@ export interface ChatResponse {
   inviteGame?: 'none' | 'chess' | 'rps' | 'quiz'
   inviteBreathing?: boolean
   memories?: MemoryItem[]
+  searchSources?: Array<{ title: string; url: string }>
+  groundedImagesCount?: number
   partialRecovered?: boolean
 }
 
@@ -232,6 +251,11 @@ function normalizeChatResponse(data: Record<string, unknown>): ChatResponse {
     inviteGame: (data.inviteGame as ChatResponse['inviteGame']) || 'none',
     inviteBreathing: Boolean(data.inviteBreathing),
     memories: Array.isArray(data.memories) ? (data.memories as MemoryItem[]) : undefined,
+    searchSources: Array.isArray(data.searchSources)
+      ? (data.searchSources as Array<{ title: string; url: string }>)
+      : undefined,
+    groundedImagesCount:
+      typeof data.groundedImagesCount === 'number' ? data.groundedImagesCount : undefined,
   }
 }
 

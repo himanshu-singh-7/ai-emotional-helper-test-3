@@ -1,5 +1,6 @@
 import {
   createChatStreamParser,
+  enrichCanvasWithBrowserMedia,
   extractCanvasArtifact,
   extractPartialCanvasDraft,
   extractThinkingAndReply,
@@ -8,6 +9,8 @@ import {
   stitchCanvasContinuation,
 } from '../../shared/companion.js'
 import { extractOpenUiBlock } from '../../shared/openui.js'
+import { resolvePluginPrefs } from '../../shared/plugins.js'
+import { runBrowserReaderAgent } from '../../shared/browserAgent.js'
 import {
   extractStudentMemories,
   heuristicPredictState,
@@ -111,6 +114,7 @@ export async function onRequestPost(context) {
       const preSafety = detectCrisisFromTurn(clefMessages, body?.attachments)
       const isCrisisPre = body.crisis === true || preSafety.detected
       const skipMemoryExtract = isCrisisPre || prediction.wantCanvas !== 'none'
+      const pluginPrefs = resolvePluginPrefs(body?.plugins)
 
       const [searchData, extractedMemories] = await Promise.all([
         !isCrisisPre && prediction.needsSearch && prediction.searchQuery
@@ -132,6 +136,23 @@ export async function onRequestPost(context) {
             )
           : Promise.resolve([]),
       ])
+
+      const browserContext =
+        !isCrisisPre && pluginPrefs.browser
+          ? await safePromise(
+              runBrowserReaderAgent({
+                messages: clefMessages,
+                wantCanvas: prediction.wantCanvas,
+                searchQuery: searchData.query || prediction.searchQuery,
+                searchResults: searchData.results,
+                env: context.env,
+                plugins: pluginPrefs,
+                crisis: isCrisisPre,
+              }),
+              { enabled: false, pages: [], images: [], providers: [] },
+              'browserReaderAgent'
+            )
+          : { enabled: false, pages: [], images: [], providers: [] }
 
       if (extractedMemories.length && ownerId) {
         await safePromise(
@@ -157,13 +178,14 @@ export async function onRequestPost(context) {
         crossChatContext,
         searchResults: searchData.results,
         searchQuery: searchData.query,
+        browserContext,
       })
 
-      return { prediction, searchData, latestMemories, prepared }
+      return { prediction, searchData, browserContext, latestMemories, prepared }
     }
 
     if (!wantsStream) {
-      const { prediction, searchData, latestMemories, prepared } = await prepareTurn()
+      const { prediction, searchData, browserContext, latestMemories, prepared } = await prepareTurn()
       if (prepared.error) return json({ error: prepared.error }, 400)
 
       const hasImageAttachments =
@@ -198,7 +220,10 @@ export async function onRequestPost(context) {
         prepared.severe,
         msg?.reasoning_content
       )
-      const { reply: afterCanvasReply, artifact } = extractCanvasArtifact(cleanedReply)
+      const { reply: afterCanvasReply, artifact: rawArtifact } = extractCanvasArtifact(cleanedReply)
+      const artifact = !prepared.crisis
+        ? enrichCanvasWithBrowserMedia(rawArtifact, browserContext)
+        : null
       const { reply, openuiAst } =
         !prepared.crisis && !artifact
           ? extractOpenUiBlock(afterCanvasReply)
@@ -255,7 +280,11 @@ export async function onRequestPost(context) {
           memories: latestMemories,
           searchSources: prepared.crisis
             ? []
-            : searchData.results.map((r) => ({ title: r.title, url: r.url })),
+            : [
+                ...searchData.results.map((r) => ({ title: r.title, url: r.url })),
+                ...(browserContext.pages || []).map((p) => ({ title: p.title, url: p.url })),
+              ].slice(0, 6),
+          groundedImagesCount: prepared.crisis ? 0 : (browserContext.images || []).length,
           economizer: prepared.economizerStats,
           predictor: prediction.source,
           provider: 'nvidia',
@@ -282,7 +311,7 @@ export async function onRequestPost(context) {
 
         try {
           emit({ type: 'status', stage: 'thinking' })
-          const { prediction, searchData, latestMemories, prepared } = await prepareTurn()
+          const { prediction, searchData, browserContext, latestMemories, prepared } = await prepareTurn()
           if (prepared.error) {
             clearInterval(heartbeatTimer)
             emit({ type: 'error', error: prepared.error })
@@ -430,7 +459,10 @@ export async function onRequestPost(context) {
             prepared.severe,
             rawReasoning
           )
-          const { reply: afterCanvasReply, artifact } = extractCanvasArtifact(cleanedReply)
+          const { reply: afterCanvasReply, artifact: rawArtifact } = extractCanvasArtifact(cleanedReply)
+          const artifact = !prepared.crisis
+            ? enrichCanvasWithBrowserMedia(rawArtifact, browserContext)
+            : null
           const { reply, openuiAst } =
             !prepared.crisis && !artifact
               ? extractOpenUiBlock(afterCanvasReply)
@@ -493,7 +525,11 @@ export async function onRequestPost(context) {
             memories: latestMemories,
             searchSources: prepared.crisis
               ? []
-              : searchData.results.map((r) => ({ title: r.title, url: r.url })),
+              : [
+                  ...searchData.results.map((r) => ({ title: r.title, url: r.url })),
+                  ...(browserContext.pages || []).map((p) => ({ title: p.title, url: p.url })),
+                ].slice(0, 6),
+            groundedImagesCount: prepared.crisis ? 0 : (browserContext.images || []).length,
             economizer: prepared.economizerStats,
             predictor: prediction.source,
             provider: 'nvidia',

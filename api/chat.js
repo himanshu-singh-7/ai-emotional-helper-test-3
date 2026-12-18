@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import {
   createChatStreamParser,
+  enrichCanvasWithBrowserMedia,
   extractCanvasArtifact,
   extractPartialCanvasDraft,
   extractThinkingAndReply,
@@ -9,6 +10,8 @@ import {
   stitchCanvasContinuation,
 } from '../shared/companion.js'
 import { extractOpenUiBlock } from '../shared/openui.js'
+import { resolvePluginPrefs } from '../shared/plugins.js'
+import { runBrowserReaderAgent } from '../shared/browserAgent.js'
 import {
   extractStudentMemories,
   heuristicPredictState,
@@ -115,6 +118,7 @@ export default async function handler(req, res) {
     const preSafety = detectCrisisFromTurn(clefMessages, body?.attachments)
     const isCrisisPre = body.crisis === true || preSafety.detected
     const skipMemoryExtract = isCrisisPre || prediction.wantCanvas !== 'none'
+    const pluginPrefs = resolvePluginPrefs(body?.plugins)
 
     const [searchData, extractedMemories] = await Promise.all([
       !isCrisisPre && prediction.needsSearch && prediction.searchQuery
@@ -137,6 +141,23 @@ export default async function handler(req, res) {
         : Promise.resolve([]),
     ])
 
+    const browserContext =
+      !isCrisisPre && pluginPrefs.browser
+        ? await safePromise(
+            runBrowserReaderAgent({
+              messages: clefMessages,
+              wantCanvas: prediction.wantCanvas,
+              searchQuery: searchData.query || prediction.searchQuery,
+              searchResults: searchData.results,
+              env: process.env,
+              plugins: pluginPrefs,
+              crisis: isCrisisPre,
+            }),
+            { enabled: false, pages: [], images: [], providers: [] },
+            'browserReaderAgent'
+          )
+        : { enabled: false, pages: [], images: [], providers: [] }
+
     if (extractedMemories.length && ownerId) {
       await safePromise(
         upsertMemoriesForOwner(process.env, ownerId, extractedMemories),
@@ -156,6 +177,7 @@ export default async function handler(req, res) {
       crossChatContext,
       searchResults: searchData.results,
       searchQuery: searchData.query,
+      browserContext,
     })
     if (prepared.error) {
       if (heartbeatTimer) clearInterval(heartbeatTimer)
@@ -279,6 +301,7 @@ export default async function handler(req, res) {
               crossChatContext,
               searchResults: searchData.results,
               searchQuery: searchData.query,
+              browserContext,
             }
           )
           const cont = await runNonStreamAttempt(fastCfg, resumePrepared.systemPrompt).catch(
@@ -319,7 +342,10 @@ export default async function handler(req, res) {
       prepared.severe,
       rawReasoning
     )
-    const { reply: afterCanvasReply, artifact } = extractCanvasArtifact(cleanedReply)
+    const { reply: afterCanvasReply, artifact: rawArtifact } = extractCanvasArtifact(cleanedReply)
+    const artifact = !prepared.crisis
+      ? enrichCanvasWithBrowserMedia(rawArtifact, browserContext)
+      : null
     const { reply, openuiAst } =
       !prepared.crisis && !artifact
         ? extractOpenUiBlock(afterCanvasReply)
@@ -384,7 +410,11 @@ export default async function handler(req, res) {
       memories: latestMemories,
       searchSources: prepared.crisis
         ? []
-        : searchData.results.map((r) => ({ title: r.title, url: r.url })),
+        : [
+            ...searchData.results.map((r) => ({ title: r.title, url: r.url })),
+            ...(browserContext.pages || []).map((p) => ({ title: p.title, url: p.url })),
+          ].slice(0, 6),
+      groundedImagesCount: prepared.crisis ? 0 : (browserContext.images || []).length,
       economizer: prepared.economizerStats,
       predictor: prediction.source,
       provider: 'nvidia',

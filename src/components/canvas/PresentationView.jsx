@@ -5,6 +5,7 @@ import {
   Clock,
   Columns2,
   GitCommitHorizontal,
+  Image as ImageIcon,
   LayoutGrid,
   List,
   Maximize2,
@@ -104,15 +105,95 @@ const LAYOUT_OPTIONS = [
   { id: 'metrics', label: 'Metrics', icon: TrendingUp },
   { id: 'compare', label: 'Compare', icon: SlidersHorizontal },
   { id: 'timeline', label: 'Steps', icon: GitCommitHorizontal },
+  { id: 'gallery', label: 'Gallery', icon: ImageIcon },
   { id: 'quote', label: 'Thesis', icon: Quote },
 ]
 
 function normalizeLayout(layout, index) {
   if (layout === 'bullets') return 'editorial'
-  if (['title', 'split', 'editorial', 'metrics', 'compare', 'timeline', 'quote', 'summary'].includes(layout)) {
+  if (
+    ['title', 'split', 'editorial', 'metrics', 'compare', 'timeline', 'gallery', 'quote', 'summary'].includes(
+      layout
+    )
+  ) {
     return layout
   }
   return index === 0 ? 'title' : 'split'
+}
+
+function resolveSlideImageSrc(url, fallbackUrl) {
+  const s = String(url || '').trim()
+  if (!s) return ''
+  if (s.startsWith('data:') || s.startsWith('blob:') || s.startsWith('/api/media')) return s
+  if (!/^https?:\/\//i.test(s)) return s
+  const fb = fallbackUrl && /^https?:\/\//i.test(fallbackUrl) ? `&fallback=${encodeURIComponent(fallbackUrl)}` : ''
+  return `/api/media?url=${encodeURIComponent(s)}${fb}`
+}
+
+function SmartSlideImage({
+  url,
+  fallbackUrl = '',
+  alt = '',
+  caption = '',
+  kind = 'photo',
+  theme,
+  className = '',
+}) {
+  const [stage, setStage] = React.useState('proxy') // 'proxy' | 'direct' | 'fallback' | 'hidden'
+  React.useEffect(() => {
+    setStage('proxy')
+  }, [url, fallbackUrl])
+
+  if (!url || stage === 'hidden') return null
+  const src =
+    stage === 'proxy'
+      ? resolveSlideImageSrc(url, fallbackUrl)
+      : stage === 'direct'
+        ? url
+        : fallbackUrl
+
+  if (!src) return null
+
+  const isLogo = kind === 'logo'
+  const isPortrait = kind === 'portrait'
+
+  return (
+    <figure className={cn('overflow-hidden rounded-xl border', theme.card, className)}>
+      <div
+        className={cn(
+          'flex items-center justify-center overflow-hidden',
+          isLogo
+            ? 'h-24 bg-white/95 p-3'
+            : isPortrait
+              ? 'aspect-[4/3] max-h-52 w-full bg-black/20'
+              : 'aspect-[16/10] max-h-52 w-full bg-black/20'
+        )}
+      >
+        <img
+          src={src}
+          alt={alt || caption || 'Slide visual'}
+          loading="lazy"
+          onError={() => {
+            if (stage === 'proxy' && url !== src) setStage('direct')
+            else if (stage !== 'fallback' && fallbackUrl) setStage('fallback')
+            else setStage('hidden')
+          }}
+          className={cn(
+            isLogo
+              ? 'max-h-full max-w-full object-contain'
+              : isPortrait
+                ? 'h-full w-full object-cover object-top'
+                : 'h-full w-full object-cover'
+          )}
+        />
+      </div>
+      {caption && (
+        <figcaption className={cn('border-t px-3 py-1.5 text-[0.72rem] leading-snug', theme.border, theme.muted)}>
+          {caption}
+        </figcaption>
+      )}
+    </figure>
+  )
 }
 
 function adaptSlideMetrics(slide) {
@@ -170,6 +251,10 @@ export function presentationToMarkdown(artifact) {
     lines.push(`## ${idx + 1}. ${slide.title}`)
     if (slide.subtitle) lines.push(`*${slide.subtitle}*`)
     if (slide.highlight) lines.push(`> ${slide.highlight}`)
+    if (slide.imageUrl) lines.push(`![${slide.imageAlt || slide.title}](${slide.imageUrl})`)
+    ;(slide.gallery || []).forEach((g) => {
+      if (g?.url) lines.push(`![${g.alt || g.caption || slide.title}](${g.url})`)
+    })
     ;(slide.bullets || []).forEach((b) => lines.push(`- ${b}`))
     ;(slide.metrics || []).forEach((m) => lines.push(`- **${m.value}**: ${m.label}`))
     ;(slide.steps || []).forEach((s, si) => lines.push(`${si + 1}. **${s.label}**${s.detail ? `: ${s.detail}` : ''}`))
@@ -216,7 +301,19 @@ export function presentationToHtml(artifact) {
         )
         .join('')}</div>`
     }
-    return `${s.highlight ? `<div class="highlight">${escape(s.highlight)}</div>` : ''}
+    if (layout === 'gallery' && Array.isArray(s.gallery) && s.gallery.length > 0) {
+      return `<div class="gallery">${s.gallery
+        .slice(0, 4)
+        .map(
+          (g) =>
+            `<figure class="g-item"><img src="${escape(g.url)}" alt="${escape(g.alt || g.caption || s.title)}" />${g.caption ? `<figcaption>${escape(g.caption)}</figcaption>` : ''}</figure>`
+        )
+        .join('')}</div>${s.bullets?.length ? `<ul class="ruled">${s.bullets.map((b) => `<li>${escape(b)}</li>`).join('')}</ul>` : ''}`
+    }
+    const imgHtml = s.imageUrl
+      ? `<figure class="slide-img ${s.imageKind === 'logo' ? 'is-logo' : ''}"><img src="${escape(s.imageUrl)}" alt="${escape(s.imageAlt || s.title)}" />${s.imageCaption ? `<figcaption>${escape(s.imageCaption)}</figcaption>` : ''}</figure>`
+      : ''
+    return `${imgHtml}${s.highlight ? `<div class="highlight">${escape(s.highlight)}</div>` : ''}
       ${s.bullets?.length ? `<ul class="ruled">${s.bullets.map((b) => `<li>${escape(b)}</li>`).join('')}</ul>` : ''}`
   }
 
@@ -270,6 +367,14 @@ export function presentationToHtml(artifact) {
   .step-num { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:999px; background:${t.hexAccent}; color:#08101c; font-family:"JetBrains Mono",monospace; font-size:12px; font-weight:600; flex-shrink:0; }
   .step p { margin:4px 0 0; font-size:14px; color:${t.hexMuted}; }
   .notes { margin-top:18px; padding-top:12px; border-top:1px solid ${t.hexBorder}; font-size:13px; color:${t.hexMuted}; }
+  .slide-img { margin:14px 0; border-radius:12px; overflow:hidden; border:1px solid ${t.hexBorder}; max-width:460px; }
+  .slide-img img { display:block; width:100%; max-height:240px; object-fit:cover; }
+  .slide-img.is-logo { background:#fff; padding:12px; max-width:220px; }
+  .slide-img.is-logo img { max-height:84px; object-fit:contain; }
+  .slide-img figcaption, .g-item figcaption { padding:6px 10px; font-size:12px; color:${t.hexMuted}; }
+  .gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:16px; }
+  .g-item { margin:0; border-radius:10px; overflow:hidden; border:1px solid ${t.hexBorder}; }
+  .g-item img { display:block; width:100%; height:160px; object-fit:cover; }
   @media print { body { background:#fff; color:#111; padding:0; } .slide { background:#fff; color:#111; border-color:#ddd; } }
 </style>
 </head>
@@ -290,30 +395,87 @@ document.addEventListener('keydown', (e) => {
 }
 
 function SlideStageBody({ slide, layout, theme, slideIndex }) {
+  const hasSingleImg = Boolean(slide.imageUrl)
+  const hasGallery = Array.isArray(slide.gallery) && slide.gallery.length > 0
+
   if (layout === 'title') {
     return (
-      <div className="my-auto flex flex-col justify-center py-4">
-        <div className={cn('h-0.5 w-10 rounded-full', theme.accentLine)} />
-        <h3 className="mt-4 max-w-[20ch] font-serif text-[1.85rem] font-medium leading-[1.12] tracking-[-0.02em] md:text-[2.35rem]">
+      <div className={cn('my-auto py-4', hasSingleImg ? 'grid gap-5 md:grid-cols-[1.25fr_0.75fr] md:items-center' : 'flex flex-col justify-center')}>
+        <div>
+          <div className={cn('h-0.5 w-10 rounded-full', theme.accentLine)} />
+          <h3 className="mt-4 max-w-[20ch] font-serif text-[1.85rem] font-medium leading-[1.12] tracking-[-0.02em] md:text-[2.35rem]">
+            {slide.title}
+          </h3>
+          {slide.subtitle && (
+            <p className={cn('mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed', theme.muted)}>
+              {slide.subtitle}
+            </p>
+          )}
+          {slide.highlight && (
+            <div className={cn('mt-5 inline-flex max-w-lg rounded-lg border px-3.5 py-2 text-[0.8125rem] font-medium', theme.accentBg)}>
+              {slide.highlight}
+            </div>
+          )}
+          {Array.isArray(slide.bullets) && slide.bullets.length > 0 && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              {slide.bullets.slice(0, 3).map((b, i) => (
+                <span
+                  key={i}
+                  className={cn('rounded-md border px-2.5 py-1 text-[0.75rem]', theme.cardMuted, theme.muted)}
+                >
+                  {b}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        {hasSingleImg && (
+          <SmartSlideImage
+            url={slide.imageUrl}
+            fallbackUrl={slide.imageFallbackUrl}
+            alt={slide.imageAlt || slide.title}
+            caption={slide.imageCaption}
+            kind={slide.imageKind || 'logo'}
+            theme={theme}
+          />
+        )}
+      </div>
+    )
+  }
+
+  if (layout === 'gallery') {
+    const items = hasGallery
+      ? slide.gallery.slice(0, 4)
+      : hasSingleImg
+        ? [{ url: slide.imageUrl, fallbackUrl: slide.imageFallbackUrl, alt: slide.imageAlt, caption: slide.imageCaption }]
+        : []
+    return (
+      <div className="my-auto py-3">
+        <h3 className="font-serif text-[1.35rem] font-medium leading-[1.16] tracking-[-0.015em] md:text-[1.65rem]">
           {slide.title}
         </h3>
         {slide.subtitle && (
-          <p className={cn('mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed', theme.muted)}>
-            {slide.subtitle}
-          </p>
+          <p className={cn('mt-1 max-w-[56ch] text-[0.84rem]', theme.muted)}>{slide.subtitle}</p>
         )}
-        {slide.highlight && (
-          <div className={cn('mt-5 inline-flex max-w-lg rounded-lg border px-3.5 py-2 text-[0.8125rem] font-medium', theme.accentBg)}>
-            {slide.highlight}
+        {items.length > 0 && (
+          <div className={cn('mt-4 grid gap-3', items.length === 1 ? 'grid-cols-1 max-w-md' : items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
+            {items.map((g, gi) => (
+              <SmartSlideImage
+                key={`${g.url}-${gi}`}
+                url={g.url}
+                fallbackUrl={g.fallbackUrl}
+                alt={g.alt || g.caption || slide.title}
+                caption={g.caption}
+                kind="photo"
+                theme={theme}
+              />
+            ))}
           </div>
         )}
         {Array.isArray(slide.bullets) && slide.bullets.length > 0 && (
-          <div className="mt-5 flex flex-wrap gap-2">
-            {slide.bullets.slice(0, 3).map((b, i) => (
-              <span
-                key={i}
-                className={cn('rounded-md border px-2.5 py-1 text-[0.75rem]', theme.cardMuted, theme.muted)}
-              >
+          <div className="mt-3 flex flex-wrap gap-2">
+            {slide.bullets.slice(0, 3).map((b, bi) => (
+              <span key={bi} className={cn('rounded-lg border px-3 py-1 text-[0.78rem]', theme.card)}>
                 {b}
               </span>
             ))}
@@ -453,6 +615,16 @@ function SlideStageBody({ slide, layout, theme, slideIndex }) {
               {slide.highlight}
             </div>
           )}
+          {hasSingleImg && (
+            <SmartSlideImage
+              url={slide.imageUrl}
+              fallbackUrl={slide.imageFallbackUrl}
+              alt={slide.imageAlt || slide.title}
+              caption={slide.imageCaption}
+              kind={slide.imageKind || 'photo'}
+              theme={theme}
+            />
+          )}
         </div>
         <div className="space-y-2">
           {(slide.bullets || []).map((b, bi) => (
@@ -467,35 +639,47 @@ function SlideStageBody({ slide, layout, theme, slideIndex }) {
 
   // 'editorial' or 'summary'
   return (
-    <div className="my-auto py-3">
-      <div className="flex flex-col gap-1">
-        <h3 className="font-serif text-[1.4rem] font-medium leading-[1.16] tracking-[-0.015em] md:text-[1.75rem]">
-          {slide.title}
-        </h3>
-        {slide.subtitle && (
-          <p className={cn('max-w-[56ch] text-[0.875rem] leading-relaxed', theme.muted)}>
-            {slide.subtitle}
-          </p>
+    <div className={cn('my-auto py-3', hasSingleImg && 'grid gap-5 md:grid-cols-[1.2fr_0.8fr] md:items-start')}>
+      <div>
+        <div className="flex flex-col gap-1">
+          <h3 className="font-serif text-[1.4rem] font-medium leading-[1.16] tracking-[-0.015em] md:text-[1.75rem]">
+            {slide.title}
+          </h3>
+          {slide.subtitle && (
+            <p className={cn('max-w-[56ch] text-[0.875rem] leading-relaxed', theme.muted)}>
+              {slide.subtitle}
+            </p>
+          )}
+        </div>
+
+        {slide.highlight && (
+          <div className={cn('mt-4 rounded-lg border-l-2 px-4 py-2.5 text-[0.84rem] font-medium', theme.accentBg)}>
+            {slide.highlight}
+          </div>
+        )}
+
+        {Array.isArray(slide.bullets) && slide.bullets.length > 0 && (
+          <ul className={cn('mt-4 divide-y border-t', theme.rule)}>
+            {slide.bullets.map((b, bi) => (
+              <li key={bi} className={cn('flex items-baseline gap-3 py-2.5 text-[0.875rem] leading-relaxed', theme.rule)}>
+                <span className={cn('font-mono text-[0.72rem] tabular-nums', theme.accent)}>
+                  {String(slideIndex + 1)}.{bi + 1}
+                </span>
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-
-      {slide.highlight && (
-        <div className={cn('mt-4 rounded-lg border-l-2 px-4 py-2.5 text-[0.84rem] font-medium', theme.accentBg)}>
-          {slide.highlight}
-        </div>
-      )}
-
-      {Array.isArray(slide.bullets) && slide.bullets.length > 0 && (
-        <ul className={cn('mt-4 divide-y border-t', theme.rule)}>
-          {slide.bullets.map((b, bi) => (
-            <li key={bi} className={cn('flex items-baseline gap-3 py-2.5 text-[0.875rem] leading-relaxed', theme.rule)}>
-              <span className={cn('font-mono text-[0.72rem] tabular-nums', theme.accent)}>
-                {String(slideIndex + 1)}.{bi + 1}
-              </span>
-              <span>{b}</span>
-            </li>
-          ))}
-        </ul>
+      {hasSingleImg && (
+        <SmartSlideImage
+          url={slide.imageUrl}
+          fallbackUrl={slide.imageFallbackUrl}
+          alt={slide.imageAlt || slide.title}
+          caption={slide.imageCaption}
+          kind={slide.imageKind || 'photo'}
+          theme={theme}
+        />
       )}
     </div>
   )
