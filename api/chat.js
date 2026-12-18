@@ -2,10 +2,13 @@ import OpenAI from 'openai'
 import {
   createChatStreamParser,
   extractCanvasArtifact,
+  extractPartialCanvasDraft,
   extractThinkingAndReply,
   prepareChatPayload,
   resolveChatProviderConfig,
+  stitchCanvasContinuation,
 } from '../shared/companion.js'
+import { extractOpenUiBlock } from '../shared/openui.js'
 import {
   extractStudentMemories,
   heuristicPredictState,
@@ -95,7 +98,6 @@ export default async function handler(req, res) {
           )
         : rawMessages
 
-    // Run prediction and Turso lookups together with non-fatal fallbacks
     const [existingMemories, crossChatContext, prediction] = await Promise.all([
       safePromise(getMemoriesForOwner(process.env, ownerId), [], 'getMemories'),
       safePromise(
@@ -182,25 +184,35 @@ export default async function handler(req, res) {
     let rawReasoning = ''
     let usage = null
     let usedModel = provider.model
+    let activeResumeDraft = body?.resumeDraft || null
 
-    const runNonStreamFallback = async (cfg) => {
+    const runNonStreamAttempt = async (cfg, systemPromptOverride) => {
       const completion = await makeClient(cfg).chat.completions.create({
         model: cfg.model,
         temperature: prepared.temperature,
         max_tokens: prepared.maxTokens,
         messages: [
-          { role: 'system', content: prepared.systemPrompt },
+          { role: 'system', content: systemPromptOverride || prepared.systemPrompt },
           ...prepared.modelMessages,
         ],
       })
       usage = completion.usage ?? null
       usedModel = cfg.model
       const msg = completion.choices?.[0]?.message
-      rawContent = msg?.content || ''
-      rawReasoning = typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : ''
+      return {
+        content: msg?.content || '',
+        reasoning: typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : '',
+      }
     }
 
     if (wantsStream) {
+      let canvasDeltaBuffer = ''
+      const flushCanvasDelta = () => {
+        if (!canvasDeltaBuffer) return
+        writeSse(res, { type: 'canvas_raw', delta: canvasDeltaBuffer })
+        canvasDeltaBuffer = ''
+      }
+
       const parser = createChatStreamParser({
         onThinking: (delta) => {
           if (!prepared.crisis) writeSse(res, { type: 'thinking', delta })
@@ -210,6 +222,10 @@ export default async function handler(req, res) {
         },
         onCanvasStart: () => {
           writeSse(res, { type: 'status', stage: 'canvas' })
+        },
+        onCanvasDelta: (chunk) => {
+          canvasDeltaBuffer += chunk
+          if (canvasDeltaBuffer.length >= 320) flushCanvasDelta()
         },
       })
 
@@ -239,34 +255,82 @@ export default async function handler(req, res) {
           }
         }
         parser.flush()
+        flushCanvasDelta()
       } catch (streamErr) {
+        flushCanvasDelta()
         console.warn('Primary stream interrupted:', streamErr?.message || streamErr)
-        // If nothing usable came through yet, retry once via non-stream fast provider
-        if (rawContent.trim().length < 40) {
-          rawContent = ''
-          rawReasoning = ''
-          const fastCfg = resolveChatProviderConfig(process.env, { preferFast: true })
-          await runNonStreamFallback(fastCfg)
+
+        // Preserve any partial canvas/code produced before drop so retry continues instead of rewriting from zero
+        const partialDraft = extractPartialCanvasDraft(
+          activeResumeDraft?.rawPrefix
+            ? stitchCanvasContinuation(activeResumeDraft.rawPrefix, rawContent)
+            : rawContent
+        )
+        const fastCfg = resolveChatProviderConfig(process.env, { preferFast: true })
+
+        if (partialDraft && !partialDraft.closed) {
+          activeResumeDraft = { kind: partialDraft.kind, rawPrefix: partialDraft.rawPrefix }
+          const resumePrepared = prepareChatPayload(
+            { ...body, resumeDraft: activeResumeDraft },
+            prediction,
+            {
+              userName: authUser?.name,
+              memories: latestMemories,
+              crossChatContext,
+              searchResults: searchData.results,
+              searchQuery: searchData.query,
+            }
+          )
+          const cont = await runNonStreamAttempt(fastCfg, resumePrepared.systemPrompt).catch(
+            () => null
+          )
+          if (cont?.content) {
+            rawContent = stitchCanvasContinuation(activeResumeDraft.rawPrefix, cont.content)
+            rawReasoning = [rawReasoning, cont.reasoning].filter(Boolean).join('\n\n')
+          }
+        } else if (rawContent.trim().length < 40) {
+          const fallback = await runNonStreamAttempt(fastCfg).catch(() => null)
+          if (fallback?.content) {
+            rawContent = fallback.content
+            rawReasoning = [rawReasoning, fallback.reasoning].filter(Boolean).join('\n\n')
+          }
         }
       }
     } else {
       try {
-        await runNonStreamFallback(provider)
+        const primary = await runNonStreamAttempt(provider)
+        rawContent = primary.content
+        rawReasoning = primary.reasoning
       } catch (primaryErr) {
         console.warn('Primary completion failed, retrying fast provider:', primaryErr?.message || primaryErr)
         const fastCfg = resolveChatProviderConfig(process.env, { preferFast: true })
-        await runNonStreamFallback(fastCfg)
+        const fallback = await runNonStreamAttempt(fastCfg)
+        rawContent = fallback.content
+        rawReasoning = fallback.reasoning
       }
     }
 
+    const combinedRawContent = activeResumeDraft?.rawPrefix && !/<canvas\b/i.test(rawContent)
+      ? stitchCanvasContinuation(activeResumeDraft.rawPrefix, rawContent)
+      : rawContent
+
     const { reply: cleanedReply, thinking } = extractThinkingAndReply(
-      rawContent,
+      combinedRawContent,
       prepared.severe,
       rawReasoning
     )
-    const { reply, artifact } = extractCanvasArtifact(cleanedReply)
+    const { reply: afterCanvasReply, artifact } = extractCanvasArtifact(cleanedReply)
+    const { reply, openuiAst } =
+      !prepared.crisis && !artifact
+        ? extractOpenUiBlock(afterCanvasReply)
+        : { reply: afterCanvasReply, openuiAst: null }
 
-    if (!reply) {
+    const finalReply =
+      reply ||
+      (openuiAst ? 'Put this together visually for you below.' : '') ||
+      (body?.resumeDraft?.partialReply || '')
+
+    if (!finalReply && !artifact && !openuiAst) {
       if (heartbeatTimer) clearInterval(heartbeatTimer)
       if (wantsStream) {
         writeSse(res, { type: 'error', error: 'Empty reply' })
@@ -292,7 +356,7 @@ export default async function handler(req, res) {
             }
           : null,
         assistantMessage: {
-          content: reply,
+          content: finalReply,
           at: Date.now() + 1,
           options: prepared.crisis ? [] : prediction.options,
           inviteGame: prepared.crisis ? 'none' : prediction.inviteGame,
@@ -307,9 +371,10 @@ export default async function handler(req, res) {
     )
 
     const payload = {
-      reply,
+      reply: finalReply,
       thinking: safeThinking || undefined,
       artifact: prepared.crisis ? null : artifact,
+      openui: prepared.crisis ? null : openuiAst,
       mood: prediction.mood,
       angerScore: prediction.angerScore,
       approach: prediction.approach,
@@ -320,6 +385,7 @@ export default async function handler(req, res) {
       searchSources: prepared.crisis
         ? []
         : searchData.results.map((r) => ({ title: r.title, url: r.url })),
+      economizer: prepared.economizerStats,
       predictor: prediction.source,
       provider: 'nvidia',
       model: usedModel,

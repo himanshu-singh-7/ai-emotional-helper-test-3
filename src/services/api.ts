@@ -1,3 +1,10 @@
+import {
+  extractCanvasArtifact,
+  extractPartialCanvasDraft,
+  stitchCanvasContinuation,
+} from '../../shared/companion.js'
+import { extractOpenUiBlock } from '../../shared/openui.js'
+
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
 export interface MemoryItem {
@@ -106,6 +113,25 @@ export interface VideoArtifact {
   }
   scenes: VideoScene[]
   code: string
+  incomplete?: boolean
+  partialCode?: string
+  rawPrefix?: string
+}
+
+export interface PluginPreferencesPayload {
+  tokenEconomizer?: boolean
+  openui?: boolean
+  canvasStudio?: boolean
+  webSearch?: boolean
+  browser?: boolean
+}
+
+export interface EconomizerStats {
+  activeTools?: string[]
+  prunedTools?: string[]
+  savedTokensEst?: number
+  historyCompactedTurns?: number
+  checkpointResumed?: boolean
 }
 
 export type CanvasArtifact = PresentationArtifact | QuizArtifact | VideoArtifact
@@ -131,12 +157,20 @@ export interface ChatRequest {
   crisis?: boolean
   severe?: boolean
   stream?: boolean
+  plugins?: PluginPreferencesPayload
+  resumeDraft?: {
+    kind?: string
+    rawPrefix?: string
+    partialReply?: string
+  }
 }
 
 export interface ChatResponse {
   reply: string
   thinking?: string
   artifact?: CanvasArtifact | null
+  openui?: { root: unknown } | null
+  economizer?: EconomizerStats
   mood?: string
   angerScore?: number
   approach?: string
@@ -144,12 +178,14 @@ export interface ChatResponse {
   inviteGame?: 'none' | 'chess' | 'rps' | 'quiz'
   inviteBreathing?: boolean
   memories?: MemoryItem[]
+  partialRecovered?: boolean
 }
 
 export interface ChatStreamCallbacks {
   onStatus?: (stage: 'thinking' | 'canvas') => void
   onThinking?: (delta: string) => void
   onReply?: (delta: string) => void
+  onCanvasProgress?: (artifact: CanvasArtifact | null, rawCanvas: string) => void
 }
 
 export interface ChessMoveResponse {
@@ -184,6 +220,11 @@ function normalizeChatResponse(data: Record<string, unknown>): ChatResponse {
     reply,
     thinking: typeof data.thinking === 'string' && data.thinking.trim() ? data.thinking.trim() : undefined,
     artifact: data.artifact && typeof data.artifact === 'object' ? (data.artifact as CanvasArtifact) : null,
+    openui: data.openui && typeof data.openui === 'object' ? (data.openui as ChatResponse['openui']) : null,
+    economizer:
+      data.economizer && typeof data.economizer === 'object'
+        ? (data.economizer as EconomizerStats)
+        : undefined,
     mood: typeof data.mood === 'string' ? data.mood : undefined,
     angerScore: typeof data.angerScore === 'number' ? data.angerScore : undefined,
     approach: typeof data.approach === 'string' ? data.approach : undefined,
@@ -197,9 +238,59 @@ function normalizeChatResponse(data: Record<string, unknown>): ChatResponse {
 function recoverPartialReply(raw: string): string {
   return raw
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<openui\b[\s\S]*$/i, '')
+    .replace(/<canvas\b[\s\S]*$/i, '')
     .replace(/<ocita_canvas\b[\s\S]*$/i, '')
     .replace(/```json\s*\{[\s\S]*"artifact"[\s\S]*$/i, '')
     .trim()
+}
+
+function buildSalvagedResponse(
+  payload: ChatRequest,
+  accReply: string,
+  accThinking: string,
+  accCanvasRaw: string
+): ChatResponse | null {
+  const combinedCanvas = payload.resumeDraft?.rawPrefix
+    ? stitchCanvasContinuation(payload.resumeDraft.rawPrefix, accCanvasRaw)
+    : accCanvasRaw
+
+  if (combinedCanvas && /<canvas\b/i.test(combinedCanvas)) {
+    const { artifact } = extractCanvasArtifact(combinedCanvas)
+    const { reply: cleanedText, openuiAst } = extractOpenUiBlock(recoverPartialReply(accReply))
+    if (artifact) {
+      return {
+        reply:
+          cleanedText ||
+          payload.resumeDraft?.partialReply ||
+          'Connection dropped mid-generation, so I saved your progress in Canvas. Click Continue from checkpoint to finish the rest.',
+        thinking: accThinking.trim() || undefined,
+        artifact,
+        openui: openuiAst,
+        mood: payload.mood || undefined,
+        options: [],
+        inviteGame: 'none',
+        inviteBreathing: false,
+        partialRecovered: Boolean((artifact as { incomplete?: boolean }).incomplete),
+      }
+    }
+  }
+
+  const { reply: cleanedPartial, openuiAst } = extractOpenUiBlock(recoverPartialReply(accReply))
+  if (cleanedPartial.length >= 45 || openuiAst) {
+    return {
+      reply: cleanedPartial || payload.resumeDraft?.partialReply || 'Here is what came through so far.',
+      thinking: accThinking.trim() || undefined,
+      openui: openuiAst,
+      mood: payload.mood || undefined,
+      options: [],
+      inviteGame: 'none',
+      inviteBreathing: false,
+      artifact: null,
+      partialRecovered: true,
+    }
+  }
+  return null
 }
 
 function sleep(ms: number) {
@@ -209,7 +300,8 @@ function sleep(ms: number) {
 async function runChatAttempt(
   payload: ChatRequest,
   stream: boolean,
-  callbacks?: ChatStreamCallbacks
+  callbacks?: ChatStreamCallbacks,
+  accumulator?: { thinking: string; reply: string; canvasRaw: string }
 ): Promise<ChatResponse> {
   const controller = new AbortController()
   let timer = setTimeout(() => controller.abort(), stream ? 95000 : 85000)
@@ -218,8 +310,9 @@ async function runChatAttempt(
     timer = setTimeout(() => controller.abort(), 75000)
   }
 
-  let accThinking = ''
-  let accReply = ''
+  let accThinking = accumulator?.thinking || ''
+  let accReply = accumulator?.reply || ''
+  let accCanvasRaw = accumulator?.canvasRaw || ''
 
   try {
     const res = await fetch(`${API_BASE}/api/chat`, {
@@ -283,10 +376,17 @@ async function runChatAttempt(
               callbacks?.onStatus?.(parsed.stage)
             } else if (parsed.type === 'thinking' && typeof parsed.delta === 'string') {
               accThinking += parsed.delta
+              if (accumulator) accumulator.thinking = accThinking
               callbacks?.onThinking?.(parsed.delta)
             } else if (parsed.type === 'reply' && typeof parsed.delta === 'string') {
               accReply += parsed.delta
+              if (accumulator) accumulator.reply = accReply
               callbacks?.onReply?.(parsed.delta)
+            } else if (parsed.type === 'canvas_raw' && typeof parsed.delta === 'string') {
+              accCanvasRaw += parsed.delta
+              if (accumulator) accumulator.canvasRaw = accCanvasRaw
+              const { artifact } = extractCanvasArtifact(accCanvasRaw)
+              callbacks?.onCanvasProgress?.(artifact, accCanvasRaw)
             } else if (parsed.type === 'error') {
               const msg =
                 typeof parsed.error === 'string' && parsed.error.trim()
@@ -299,34 +399,17 @@ async function runChatAttempt(
           }
         }
       } catch (streamErr) {
-        const cleanedPartial = recoverPartialReply(accReply)
-        if (cleanedPartial.length >= 60) {
-          return {
-            reply: cleanedPartial,
-            thinking: accThinking.trim() || undefined,
-            mood: payload.mood || undefined,
-            options: [],
-            inviteGame: 'none',
-            inviteBreathing: false,
-            artifact: null,
-          }
+        if (accCanvasRaw && /<canvas\b/i.test(accCanvasRaw)) {
+          throw streamErr
         }
+        const salvaged = buildSalvagedResponse(payload, accReply, accThinking, accCanvasRaw)
+        if (salvaged && !salvaged.partialRecovered) return salvaged
         throw streamErr
       }
 
       if (!finalPayload) {
-        const cleanedPartial = recoverPartialReply(accReply)
-        if (cleanedPartial.length >= 40) {
-          return {
-            reply: cleanedPartial,
-            thinking: accThinking.trim() || undefined,
-            mood: payload.mood || undefined,
-            options: [],
-            inviteGame: 'none',
-            inviteBreathing: false,
-            artifact: null,
-          }
-        }
+        const salvaged = buildSalvagedResponse(payload, accReply, accThinking, accCanvasRaw)
+        if (salvaged && !salvaged.partialRecovered) return salvaged
         throw new ChatError('The reply stream ended early.', 'empty')
       }
       return normalizeChatResponse(finalPayload)
@@ -363,7 +446,7 @@ export async function sendChatMessage(
   const attempts: Array<{ stream: boolean; delayMs: number }> = callbacks
     ? [
         { stream: true, delayMs: 0 },
-        { stream: true, delayMs: 650 },
+        { stream: false, delayMs: 650 },
         { stream: false, delayMs: 1400 },
       ]
     : [
@@ -371,15 +454,35 @@ export async function sendChatMessage(
         { stream: false, delayMs: 750 },
       ]
 
+  const acc = {
+    thinking: '',
+    reply: payload.resumeDraft?.partialReply || '',
+    canvasRaw: payload.resumeDraft?.rawPrefix || '',
+  }
   let lastError: unknown = null
+
   for (let i = 0; i < attempts.length; i++) {
     const { stream, delayMs } = attempts[i]
     if (delayMs > 0) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) break
       await sleep(delayMs)
     }
+
+    const partial = acc.canvasRaw ? extractPartialCanvasDraft(acc.canvasRaw) : null
+    const attemptPayload: ChatRequest =
+      partial && !partial.closed
+        ? {
+            ...payload,
+            resumeDraft: {
+              kind: partial.kind,
+              rawPrefix: partial.rawPrefix,
+              partialReply: recoverPartialReply(acc.reply),
+            },
+          }
+        : payload
+
     try {
-      return await runChatAttempt(payload, stream, stream ? callbacks : undefined)
+      return await runChatAttempt(attemptPayload, stream, stream ? callbacks : undefined, acc)
     } catch (err) {
       lastError = err
       if (err instanceof ChatError && (err.kind === 'auth' || err.kind === 'bad_request')) {
@@ -387,6 +490,9 @@ export async function sendChatMessage(
       }
     }
   }
+
+  const salvaged = buildSalvagedResponse(payload, acc.reply, acc.thinking, acc.canvasRaw)
+  if (salvaged) return salvaged
 
   throw lastError instanceof Error
     ? lastError

@@ -2,6 +2,7 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import { Trash2, X } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
+import { OCITA_PLUGINS } from '../../shared/plugins.js'
 import { Modal } from '@/components/Modal.jsx'
 import { SPRING_SNAPPY } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
@@ -177,6 +178,43 @@ export function SettingsDialog() {
             onChange={(reduceMotion) => setPreferences({ reduceMotion })}
           />
         </Row>
+      </div>
+
+      <div className="mt-5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-3.5">
+        <p className="text-[0.8125rem] font-medium text-ink">Plugins &amp; tool harness</p>
+        <p className="mt-0.5 text-[0.75rem] leading-relaxed text-soft">
+          Control how Ocita balances tokens, inline OpenUI cards, Canvas tools, and browser hooks.
+        </p>
+        <div className="mt-2.5 divide-y divide-[hsl(var(--ink))]/[0.07]">
+          {OCITA_PLUGINS.map((plugin) => {
+            const enabled = Boolean(prefs.plugins?.[plugin.id])
+            return (
+              <div key={plugin.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-[0.8125rem] font-medium text-ink">{plugin.name}</p>
+                    <span className="rounded bg-[hsl(var(--ink))]/[0.06] px-1.5 py-0.5 text-[0.6875rem] text-muted-ink">
+                      {plugin.origin}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[0.72rem] leading-snug text-soft">{plugin.summary}</p>
+                </div>
+                <Toggle
+                  label={plugin.name}
+                  checked={enabled}
+                  onChange={(nextVal) =>
+                    setPreferences({
+                      plugins: {
+                        ...prefs.plugins,
+                        [plugin.id]: nextVal,
+                      },
+                    })
+                  }
+                />
+              </div>
+            )
+          })}
+        </div>
       </div>
 
       <div className="mt-5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] p-3.5">

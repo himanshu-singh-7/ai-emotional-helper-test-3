@@ -17,6 +17,7 @@ import {
   Wind,
 } from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
+import { OpenUIRenderer } from '@/components/OpenUIRenderer.jsx'
 import { useAppStore } from '@/store/useAppStore.ts'
 import { clockTime } from '@/lib/time.ts'
 import { formatFileSize } from '@/lib/files.ts'
@@ -303,6 +304,14 @@ export function MessageBubble({
           </div>
         )}
 
+        {message.openui && !showTyping && (
+          <OpenUIRenderer
+            ast={message.openui}
+            onPrompt={onSelectOption}
+            onBreathing={onStartBreathing}
+          />
+        )}
+
         {message.artifact && !showTyping && (
           <button
             type="button"
@@ -343,6 +352,7 @@ export function MessageBubble({
                           return `Video Studio · ${message.artifact.scenes?.length || 0} scenes · ${durLabel}`
                         })()
                       : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
+                  {message.artifact.incomplete ? ' · Partial saved' : ''}
                 </p>
               </div>
               <span
@@ -468,7 +478,7 @@ export function MessageBubble({
             'mt-2 flex flex-wrap items-center gap-2 transition-opacity duration-150',
             showTyping
               ? 'opacity-0'
-              : message.offlineFallback
+              : message.offlineFallback || message.partialResumable || message.artifact?.incomplete
                 ? 'opacity-100'
                 : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           )}
@@ -486,19 +496,32 @@ export function MessageBubble({
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
 
-          {message.offlineFallback && onRetryTurn && (
-            <button
-              type="button"
-              onClick={onRetryTurn}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2.5 text-[0.72rem] font-medium text-soft transition-colors duration-150 hover:border-[hsl(var(--accent))]/45 hover:text-ink"
-              title="Reconnected? Upgrade this answer with full live AI"
-            >
-              <WifiOff className="h-3 w-3 text-[hsl(var(--lamp))]" strokeWidth={1.7} />
-              <span>Offline mode</span>
-              <RotateCcw className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
-              <span>Retry live AI</span>
-            </button>
-          )}
+          {(message.offlineFallback || message.partialResumable || message.artifact?.incomplete) &&
+            onRetryTurn && (
+              <button
+                type="button"
+                onClick={onRetryTurn}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2.5 text-[0.72rem] font-medium text-soft transition-colors duration-150 hover:border-[hsl(var(--accent))]/45 hover:text-ink"
+                title={
+                  message.artifact?.incomplete
+                    ? 'Resume generating remaining parts from saved checkpoint without rewriting from scratch'
+                    : 'Reconnected? Upgrade this answer with full live AI'
+                }
+              >
+                <WifiOff className="h-3 w-3 text-[hsl(var(--lamp))]" strokeWidth={1.7} />
+                <span>
+                  {message.artifact?.incomplete || message.partialResumable
+                    ? 'Partial saved'
+                    : 'Offline mode'}
+                </span>
+                <RotateCcw className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+                <span>
+                  {message.artifact?.incomplete || message.partialResumable
+                    ? 'Continue generating'
+                    : 'Retry live AI'}
+                </span>
+              </button>
+            )}
         </div>
       </div>
     </motion.article>

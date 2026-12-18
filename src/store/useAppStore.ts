@@ -26,12 +26,21 @@ export type ThemeMode = 'night' | 'paper'
 export type TextSize = 'sm' | 'md' | 'lg'
 export type GameId = 'chess' | 'rps' | 'quiz'
 
+export interface PluginPreferences {
+  tokenEconomizer: boolean
+  openui: boolean
+  canvasStudio: boolean
+  webSearch: boolean
+  browser: boolean
+}
+
 export interface Preferences {
   pacing: Pacing
   messageLength: MessageLength
   theme: ThemeMode
   textSize: TextSize
   reduceMotion: boolean
+  plugins: PluginPreferences
 }
 
 export interface MessageAttachmentMeta {
@@ -56,11 +65,13 @@ export interface Message {
   inviteBreathing?: boolean
   attachments?: MessageAttachmentMeta[]
   artifact?: CanvasArtifact | null
+  openui?: { root: unknown } | null
   thinking?: string
   streaming?: boolean
   streamStage?: 'thinking' | 'writing' | 'canvas'
   streamed?: boolean
   offlineFallback?: boolean
+  partialResumable?: boolean
 }
 
 export interface ChatSession {
@@ -150,6 +161,13 @@ const defaultPreferences: Preferences = {
   theme: 'paper',
   textSize: 'md',
   reduceMotion: false,
+  plugins: {
+    tokenEconomizer: true,
+    openui: true,
+    canvasStudio: true,
+    webSearch: true,
+    browser: false,
+  },
 }
 
 const STORAGE_KEY = 'ocita-chat-v2'
@@ -547,7 +565,14 @@ export const useAppStore = create<AppState>()(
       onRehydrateStorage: () => (state) => {
         if (!state) return
         if (!state.deviceId) state.deviceId = uid()
-        state.prefs = { ...defaultPreferences, ...state.prefs }
+        state.prefs = {
+          ...defaultPreferences,
+          ...state.prefs,
+          plugins: {
+            ...defaultPreferences.plugins,
+            ...(state.prefs?.plugins || {}),
+          },
+        }
         state.gameStats = {
           chessWins: state.gameStats?.chessWins ?? 0,
           rpsWins: state.gameStats?.rpsWins ?? 0,

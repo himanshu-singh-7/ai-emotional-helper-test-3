@@ -42,6 +42,23 @@ async function requestReply(
   const session = state.sessions.find((s) => s.id === sessionId)
   if (!session) return
 
+  const existingMsg = replaceMessageId
+    ? session.messages.find((m) => m.id === replaceMessageId)
+    : null
+  const existingArtifact = existingMsg?.artifact as
+    | { type?: string; rawPrefix?: string; incomplete?: boolean }
+    | null
+    | undefined
+
+  const resumeDraft =
+    existingArtifact?.incomplete && existingArtifact?.rawPrefix
+      ? {
+          kind: existingArtifact.type || 'video',
+          rawPrefix: existingArtifact.rawPrefix,
+          partialReply: existingMsg?.content || '',
+        }
+      : undefined
+
   state.setTypingFor(sessionId)
   state.setError(null)
 
@@ -51,10 +68,10 @@ async function requestReply(
 
   if (streamMsgId) {
     useAppStore.getState().updateMessage(sessionId, streamMsgId, {
-      content: '',
-      thinking: '',
+      content: resumeDraft ? existingMsg?.content || '' : '',
+      thinking: resumeDraft ? existingMsg?.thinking || '' : '',
       streaming: true,
-      streamStage: 'thinking',
+      streamStage: resumeDraft ? 'canvas' : 'thinking',
       streamed: true,
       offlineFallback: false,
     })
@@ -86,6 +103,8 @@ async function requestReply(
     messageLength: state.prefs.messageLength,
     crisis,
     severe,
+    plugins: state.prefs.plugins,
+    resumeDraft,
   }
 
   try {
@@ -112,6 +131,13 @@ async function requestReply(
           streamStage: 'writing',
         })
       },
+      onCanvasProgress: (partialArtifact) => {
+        if (!partialArtifact) return
+        const id = ensureStreamMessage('canvas')
+        useAppStore.getState().updateMessage(sessionId, id, {
+          artifact: partialArtifact,
+        })
+      },
     })
 
     const nextMood =
@@ -124,6 +150,9 @@ async function requestReply(
       useAppStore.getState().setMemories(res.memories)
     }
 
+    const finalArtifact = res.artifact ?? (resumeDraft ? existingMsg?.artifact ?? null : null)
+    const isIncomplete = Boolean((finalArtifact as { incomplete?: boolean } | null)?.incomplete)
+
     const finalPatch = {
       content: res.reply,
       thinking: res.thinking || (accThinking.trim() || undefined),
@@ -131,10 +160,12 @@ async function requestReply(
       options: res.options?.length ? res.options : undefined,
       inviteGame: res.inviteGame && res.inviteGame !== 'none' ? res.inviteGame : undefined,
       inviteBreathing: Boolean(res.inviteBreathing),
-      artifact: res.artifact ?? null,
+      artifact: finalArtifact,
+      openui: res.openui ?? null,
       streaming: false,
       streamStage: undefined,
       offlineFallback: false,
+      partialResumable: Boolean(res.partialRecovered || isIncomplete),
     }
 
     if (streamMsgId) {
@@ -146,11 +177,10 @@ async function requestReply(
       })
     }
 
-    if (res.artifact) {
-      useAppStore.getState().openCanvas(res.artifact.id)
+    if (finalArtifact) {
+      useAppStore.getState().openCanvas(finalArtifact.id)
     }
   } catch (error) {
-    // Require auth/validation failures cleanly; for network/server dropouts keep the user working seamlessly.
     if (error instanceof ChatError && (error.kind === 'auth' || error.kind === 'bad_request')) {
       if (streamMsgId) {
         useAppStore.getState().updateMessage(sessionId, streamMsgId, {
@@ -162,7 +192,31 @@ async function requestReply(
       return
     }
 
-    const fallback = buildOfflineContinuation(requestPayload, attachments)
+    // Preserve any existing/streamed Canvas artifact instead of overwriting with a blank restart
+    const currentStreamed = streamMsgId
+      ? useAppStore
+          .getState()
+          .sessions.find((s) => s.id === sessionId)
+          ?.messages.find((m) => m.id === streamMsgId)
+      : null
+
+    const preservedArtifact = currentStreamed?.artifact || existingMsg?.artifact || null
+    const fallback = preservedArtifact
+      ? {
+          reply:
+            currentStreamed?.content ||
+            existingMsg?.content ||
+            'Connection dropped while generating Canvas, so your progress so far is saved right in the studio. Tap Continue from checkpoint whenever you are ready.',
+          thinking: currentStreamed?.thinking || existingMsg?.thinking,
+          mood: session.mood,
+          options: [],
+          inviteGame: 'none' as const,
+          inviteBreathing: false,
+          artifact: preservedArtifact,
+          openui: null,
+        }
+      : buildOfflineContinuation(requestPayload, attachments)
+
     const nextMood =
       fallback.mood && VALID_MOODS.has(fallback.mood as Mood)
         ? (fallback.mood as Mood)
@@ -177,9 +231,11 @@ async function requestReply(
         fallback.inviteGame && fallback.inviteGame !== 'none' ? fallback.inviteGame : undefined,
       inviteBreathing: Boolean(fallback.inviteBreathing),
       artifact: fallback.artifact ?? null,
+      openui: fallback.openui ?? null,
       streaming: false,
       streamStage: undefined,
-      offlineFallback: true,
+      offlineFallback: !preservedArtifact,
+      partialResumable: Boolean(preservedArtifact),
     }
 
     if (streamMsgId) {
@@ -249,7 +305,6 @@ export function useChat() {
     useAppStore.getState().setDraft('')
     useAppStore.getState().clearPendingAttachments()
 
-    // If Ocita invited a game in the previous message and the student says yes, launch it right away!
     if (!detected && !attachments.length && lastAssistant?.inviteGame && YES_RE.test(text)) {
       const gameLabel =
         lastAssistant.inviteGame === 'chess'
@@ -259,7 +314,7 @@ export function useChat() {
             : 'Quiz Duel'
       useAppStore.getState().addMessage(sessionId, {
         role: 'assistant',
-        content: `Opening ${gameLabel} for us now. Take your time — no pressure.`,
+        content: `Opening ${gameLabel} for us now. Take your time, no pressure.`,
         mood: currentSession?.mood ?? null,
       })
       useAppStore.getState().setGamesOpen(true, lastAssistant.inviteGame)

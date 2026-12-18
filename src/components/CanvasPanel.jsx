@@ -9,6 +9,7 @@ import {
   Maximize2,
   Minimize2,
   Presentation,
+  RotateCcw,
   X,
 } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore.ts'
@@ -43,7 +44,7 @@ export function CanvasPanel() {
   const closeCanvas = useAppStore((s) => s.closeCanvas)
   const toggleCanvasExpanded = useAppStore((s) => s.toggleCanvasExpanded)
   const setDraft = useAppStore((s) => s.setDraft)
-  const { send } = useChat()
+  const { send, retry } = useChat()
   const [copied, setCopied] = React.useState(false)
 
   const artifacts = React.useMemo(
@@ -56,6 +57,9 @@ export function CanvasPanel() {
 
   const activeArtifact =
     artifacts.find((a) => a.id === activeCanvasId) ?? artifacts[artifacts.length - 1] ?? null
+  const activeArtifactMessageId = activeArtifact
+    ? session?.messages?.find((m) => m.artifact?.id === activeArtifact.id)?.id
+    : undefined
 
   const copyMarkdown = async () => {
     if (!activeArtifact) return
@@ -225,6 +229,25 @@ export function CanvasPanel() {
                   <span className="max-w-[140px] truncate">{art.title}</span>
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Partial checkpoint notice when API interrupted mid-generation */}
+          {activeArtifact?.incomplete && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[hsl(var(--lamp))]/25 bg-[hsl(var(--lamp))]/[0.08] px-4 py-2 text-[0.75rem]">
+              <span className="text-ink">
+                Saved partial progress before the connection dropped — resume without restarting.
+              </span>
+              {activeArtifactMessageId && (
+                <button
+                  type="button"
+                  onClick={() => retry(activeArtifactMessageId)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[hsl(var(--accent))]/40 bg-[hsl(var(--card))] px-2.5 text-[0.72rem] font-medium text-ink transition-colors hover:border-[hsl(var(--accent))]"
+                >
+                  <RotateCcw className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+                  <span>Continue from checkpoint</span>
+                </button>
+              )}
             </div>
           )}
 

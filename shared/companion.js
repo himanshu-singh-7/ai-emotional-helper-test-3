@@ -1,4 +1,6 @@
 import { detectCrisisFromTurn } from './safety.js'
+import { OPENUI_BALANCED_PROMPT } from './openui.js'
+import { extractUrlsFromTurn, resolvePluginPrefs, runTokenEconomizer } from './plugins.js'
 
 export const DEFAULT_NVIDIA_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b'
 export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
@@ -372,6 +374,10 @@ export function buildSystemPrompt({
   crossChatContext,
   crisis,
   severe,
+  enableOpenUi = false,
+  pruneCanvasHint = false,
+  browserUrls = [],
+  checkpointNote = '',
 }) {
   const safeRegister = safe(register, REGISTERS, 'casual')
   const safeEmojiPolicy = crisis ? 'none' : safe(emojiPolicy, EMOJI_POLICIES, 'warm_light')
@@ -402,7 +408,14 @@ export function buildSystemPrompt({
         })
       : '',
     hasSearchResults ? searchContextLine(searchResults, searchQuery) : '',
-    !crisis ? canvasLine(wantCanvas || 'none', Boolean(hasAttachments)) : '',
+    !crisis && (!pruneCanvasHint || wantCanvas !== 'none' || hasAttachments)
+      ? canvasLine(wantCanvas || 'none', Boolean(hasAttachments))
+      : '',
+    !crisis && enableOpenUi ? OPENUI_BALANCED_PROMPT : '',
+    !crisis && Array.isArray(browserUrls) && browserUrls.length > 0
+      ? `BROWSER TOOL SLOT: Student linked URL(s): ${browserUrls.join(', ')}. Live browser page reading can be paired when enabled; do not invent unverified page contents.`
+      : '',
+    !crisis && checkpointNote ? checkpointNote : '',
   ].filter(Boolean)
 
   if (userName || (Array.isArray(memories) && memories.length > 0) || (Array.isArray(crossChatContext) && crossChatContext.length > 0)) {
@@ -561,13 +574,30 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
   const serverSafety = detectCrisisFromTurn(messages, latestAttachments)
   const crisis = body.crisis === true || serverSafety.detected
   const severe = crisis && (body.severe === true || serverSafety.severe)
+  const pluginPrefs = resolvePluginPrefs(body?.plugins)
   const wantCanvas =
     !crisis &&
     (prediction?.wantCanvas === 'presentation' ||
       prediction?.wantCanvas === 'quiz' ||
       prediction?.wantCanvas === 'video')
       ? prediction.wantCanvas
-      : 'none'
+      : body?.resumeDraft?.kind === 'presentation' ||
+          body?.resumeDraft?.kind === 'quiz' ||
+          body?.resumeDraft?.kind === 'video'
+        ? body.resumeDraft.kind
+        : 'none'
+
+  const browserUrls = extractUrlsFromTurn(messages)
+  const hasSearchResults = !crisis && Array.isArray(memoryContext.searchResults) && memoryContext.searchResults.length > 0
+  const economizer = runTokenEconomizer({
+    plugins: pluginPrefs,
+    crisis,
+    wantCanvas,
+    hasSearchResults,
+    messages,
+    resumeDraft: body?.resumeDraft,
+    hasUrls: browserUrls.length > 0,
+  })
 
   const systemPrompt = buildSystemPrompt({
     mood,
@@ -580,8 +610,8 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
     badPlanRisk: prediction?.badPlanRisk,
     ruptureDetected: Boolean(prediction?.ruptureDetected),
     trajectory: prediction?.trajectory,
-    searchResults: crisis ? [] : memoryContext.searchResults,
-    searchQuery: crisis ? '' : memoryContext.searchQuery,
+    searchResults: economizer.enableSearch ? memoryContext.searchResults : [],
+    searchQuery: economizer.enableSearch ? memoryContext.searchQuery : '',
     register: prediction?.register,
     masked: prediction?.masked,
     subtext: prediction?.subtext,
@@ -596,6 +626,10 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
     crossChatContext: memoryContext.crossChatContext,
     crisis,
     severe,
+    enableOpenUi: economizer.enableOpenUi,
+    pruneCanvasHint: economizer.prunedTools.includes('canvasStudio'),
+    browserUrls: economizer.enableBrowser ? browserUrls : [],
+    checkpointNote: economizer.checkpointNote,
   })
 
   const maxTokens = crisis
@@ -608,17 +642,21 @@ export function prepareChatPayload(body, prediction, memoryContext = {}) {
           ? 320
           : messageLength === 'detailed'
             ? 860
-            : 560
+            : economizer.enableOpenUi
+              ? 880
+              : 560
 
   return {
     systemPrompt,
-    messages,
-    modelMessages: buildModelMessages(messages, latestAttachments),
+    messages: economizer.compactedMessages,
+    modelMessages: buildModelMessages(economizer.compactedMessages, latestAttachments),
     wantCanvas,
     maxTokens,
     temperature: crisis ? 0.35 : wantCanvas !== 'none' ? 0.5 : supportMode === 'honest' ? 0.55 : 0.65,
     crisis,
     severe,
+    plugins: pluginPrefs,
+    economizerStats: economizer.stats,
   }
 }
 
@@ -654,11 +692,11 @@ export function extractThinkingAndReply(rawContent, severe, reasoningContent = '
 
 /**
  * Stateful incremental parser for streamed LLM output (`reasoning_content` + `content`).
- * Separates `<think>...</think>` into thinking deltas and hides `<canvas ...>...</canvas>`
- * payloads from the live chat stream while notifying callers when canvas generation begins.
+ * Separates `<think>...</think>` into thinking deltas, hides `<canvas ...>...</canvas>` and
+ * `<openui>...</openui>` payloads from the live chat text stream, and streams partial canvas chunks.
  */
-export function createChatStreamParser({ onThinking, onReply, onCanvasStart } = {}) {
-  let mode = 'normal' // 'normal' | 'think' | 'canvas'
+export function createChatStreamParser({ onThinking, onReply, onCanvasStart, onCanvasDelta } = {}) {
+  let mode = 'normal' // 'normal' | 'think' | 'canvas' | 'openui'
   let carry = ''
   let rawContent = ''
   let rawThinking = ''
@@ -684,21 +722,23 @@ export function createChatStreamParser({ onThinking, onReply, onCanvasStart } = 
       if (mode === 'normal') {
         const thinkIdx = carry.search(/<think>/i)
         const canvasIdx = carry.search(/<canvas\b/i)
-        let nextIdx = -1
-        let nextKind = ''
-        if (thinkIdx !== -1 && (canvasIdx === -1 || thinkIdx < canvasIdx)) {
-          nextIdx = thinkIdx
-          nextKind = 'think'
-        } else if (canvasIdx !== -1) {
-          nextIdx = canvasIdx
-          nextKind = 'canvas'
-        }
+        const openUiIdx = carry.search(/<openui\b/i)
+        const candidates = [
+          { idx: thinkIdx, kind: 'think' },
+          { idx: canvasIdx, kind: 'canvas' },
+          { idx: openUiIdx, kind: 'openui' },
+        ].filter((c) => c.idx !== -1)
+        candidates.sort((a, b) => a.idx - b.idx)
 
-        if (nextIdx !== -1) {
+        if (candidates.length > 0) {
+          const { idx: nextIdx, kind: nextKind } = candidates[0]
           if (nextIdx > 0) emitReply(carry.slice(0, nextIdx))
           if (nextKind === 'think') {
             carry = carry.slice(nextIdx + '<think>'.length)
             mode = 'think'
+          } else if (nextKind === 'openui') {
+            carry = carry.slice(nextIdx)
+            mode = 'openui'
           } else {
             carry = carry.slice(nextIdx)
             mode = 'canvas'
@@ -710,7 +750,7 @@ export function createChatStreamParser({ onThinking, onReply, onCanvasStart } = 
           continue
         }
 
-        // Hold back trailing partial `<...` tag up to 12 chars in case `<think>` or `<canvas` spans chunks
+        // Hold back trailing partial `<...` tag up to 12 chars in case `<think>`, `<canvas`, or `<openui` spans chunks
         const ltIdx = carry.lastIndexOf('<')
         if (ltIdx !== -1 && carry.length - ltIdx <= 12) {
           if (ltIdx > 0) emitReply(carry.slice(0, ltIdx))
@@ -738,15 +778,27 @@ export function createChatStreamParser({ onThinking, onReply, onCanvasStart } = 
 
         emitThinking(carry)
         carry = ''
-      } else if (mode === 'canvas') {
-        const endMatch = carry.match(/<\/canvas>/i)
+      } else if (mode === 'openui') {
+        const endMatch = carry.match(/<\/openui>/i)
         if (endMatch && endMatch.index !== undefined) {
           carry = carry.slice(endMatch.index + endMatch[0].length)
           mode = 'normal'
           continue
         }
-        // Keep last 12 chars in case `</canvas>` spans chunks
         if (carry.length > 12) {
+          carry = carry.slice(-12)
+        }
+        break
+      } else if (mode === 'canvas') {
+        const endMatch = carry.match(/<\/canvas>/i)
+        if (endMatch && endMatch.index !== undefined) {
+          onCanvasDelta?.(carry.slice(0, endMatch.index + endMatch[0].length))
+          carry = carry.slice(endMatch.index + endMatch[0].length)
+          mode = 'normal'
+          continue
+        }
+        if (carry.length > 12) {
+          onCanvasDelta?.(carry.slice(0, carry.length - 12))
           carry = carry.slice(-12)
         }
         break
@@ -764,6 +816,8 @@ export function createChatStreamParser({ onThinking, onReply, onCanvasStart } = 
       emitReply(carry)
     } else if (mode === 'think' && carry) {
       emitThinking(carry)
+    } else if (mode === 'canvas' && carry) {
+      onCanvasDelta?.(carry)
     }
     carry = ''
     return { rawContent, rawThinking }
@@ -941,6 +995,102 @@ function isVideoCodeSyntacticallyValid(code) {
   }
 }
 
+function hasSubstantiveVideoDrawCalls(code) {
+  return (
+    code.length >= 80 &&
+    /api\.(text|rect|circle|line|glow|card|badge|ring|arrow|grid|bar|roundRect|pill|wave|arc|polygon|path|confetti|spark|orbit)\s*\(/.test(
+      code,
+    )
+  )
+}
+
+function salvageTruncatedVideoCode(rawCode) {
+  const source = String(rawCode || '').trim()
+  if (!source) return ''
+  if (isVideoCodeSyntacticallyValid(source)) return source
+
+  // Trim backward line-by-line until the partial JS block has real draw calls and compiles cleanly
+  const lines = source.split('\n')
+  for (let cut = lines.length - 1; cut >= Math.max(1, lines.length - 18); cut--) {
+    const candidate = lines.slice(0, cut).join('\n').trim()
+    if (!candidate || !hasSubstantiveVideoDrawCalls(candidate)) continue
+    if (isVideoCodeSyntacticallyValid(candidate)) return candidate
+    // Try closing 1-2 open `{` braces if truncated inside an `if`/`for` block
+    for (const suffix of ['}', '}}']) {
+      if (isVideoCodeSyntacticallyValid(`${candidate}\n${suffix}`)) {
+        return `${candidate}\n${suffix}`
+      }
+    }
+  }
+  return ''
+}
+
+function salvagePartialJsonObjects(rawText, arrayField) {
+  const source = String(rawText || '')
+  const keyMatch = source.match(new RegExp(`"${arrayField}"\\s*:\\s*\\[`, 'i'))
+  if (!keyMatch || keyMatch.index === undefined) return null
+
+  const titleMatch = source.match(/"title"\s*:\s*"([^"\\]{1,120})"/)
+  const subtitleMatch = source.match(/"subtitle"\s*:\s*"([^"\\]{1,180})"/)
+  const themeMatch = source.match(/"theme"\s*:\s*"([^"\\]{1,32})"/)
+  const subjectMatch = source.match(/"subject"\s*:\s*"([^"\\]{1,120})"/)
+
+  const items = []
+  let pos = keyMatch.index + keyMatch[0].length
+  while (pos < source.length) {
+    const objStart = source.indexOf('{', pos)
+    if (objStart === -1) break
+    const block = findBalancedJsonObject(source, objStart)
+    if (!block) break
+    const parsedItem = parseJsonLenient(block.text)
+    if (parsedItem && typeof parsedItem === 'object') items.push(parsedItem)
+    pos = block.end + 1
+  }
+
+  if (items.length === 0) return null
+  return {
+    title: titleMatch?.[1] || '',
+    subtitle: subtitleMatch?.[1] || '',
+    theme: themeMatch?.[1] || 'midnight',
+    subject: subjectMatch?.[1] || '',
+    [arrayField]: items,
+    _partialSalvaged: true,
+  }
+}
+
+export function extractPartialCanvasDraft(rawText) {
+  const source = String(rawText || '')
+  const openMatch = source.match(/<canvas\s+type=["'](presentation|quiz|video)["'][^>]*>/i)
+  if (!openMatch) return null
+  const kind = openMatch[1].toLowerCase()
+  const closed = /<\/canvas>/i.test(source.slice(openMatch.index))
+  return {
+    kind,
+    rawPrefix: source.slice(openMatch.index),
+    closed,
+  }
+}
+
+export function stitchCanvasContinuation(prefix, continuation) {
+  const base = String(prefix || '')
+  let tail = String(continuation || '').trim()
+  if (!base) return tail
+
+  // If the model echoed an opening tag or code fence again at the start of the continuation, strip the duplicate wrapper
+  tail = tail
+    .replace(/^<canvas\s+type=["'](?:presentation|quiz|video)["'][^>]*>\s*/i, '')
+    .replace(/^(?:```(?:js|javascript|code|json)?[ \t]*\r?\n)/i, '')
+
+  // Avoid duplicate overlap if the last line of prefix was repeated at the start of tail
+  const baseLines = base.split('\n')
+  const lastNonEmpty = [...baseLines].reverse().find((l) => l.trim().length >= 8)?.trim()
+  if (lastNonEmpty && tail.startsWith(lastNonEmpty)) {
+    tail = tail.slice(lastNonEmpty.length)
+  }
+
+  return `${base}${tail.startsWith('\n') || base.endsWith('\n') ? '' : '\n'}${tail}`
+}
+
 export function extractCanvasArtifact(replyText) {
   if (!replyText) return { reply: '', artifact: null }
   const openMatch = replyText.match(/<canvas\s+type=["'](presentation|quiz|video)["'][^>]*>/i)
@@ -950,6 +1100,7 @@ export function extractCanvasArtifact(replyText) {
   const bodyStart = openMatch.index + openMatch[0].length
   const afterOpen = replyText.slice(bodyStart)
   const closeMatch = afterOpen.match(/<\/canvas>/i)
+  const isTruncated = !closeMatch
   const bodyEnd = closeMatch ? bodyStart + closeMatch.index : replyText.length
   const removeEnd = closeMatch ? bodyEnd + closeMatch[0].length : replyText.length
   const rawBody = replyText.slice(bodyStart, bodyEnd).trim()
@@ -958,7 +1109,7 @@ export function extractCanvasArtifact(replyText) {
   let extractedCode = ''
   if (kind === 'video') {
     const parts = extractVideoPayloadParts(rawBody)
-    parsed = parts.parsed
+    parsed = parts.parsed || salvagePartialJsonObjects(rawBody, 'scenes')
     extractedCode = parts.extractedCode
   } else {
     const cleanedBody = rawBody
@@ -969,6 +1120,9 @@ export function extractCanvasArtifact(replyText) {
     if (!parsed) {
       const block = findBalancedJsonObject(cleanedBody, 0)
       if (block) parsed = parseJsonLenient(block.text)
+    }
+    if (!parsed) {
+      parsed = salvagePartialJsonObjects(cleanedBody, kind === 'presentation' ? 'slides' : 'questions')
     }
   }
 
@@ -1120,8 +1274,10 @@ export function extractCanvasArtifact(replyText) {
       const rawCode = extractedCode || (typeof parsed.code === 'string' ? parsed.code.trim() : '')
       const title = String(parsed.title || normalizedScenes[0].title || 'Explainer Video').slice(0, 120)
       const fallbackCode = synthesizeFallbackVideoCode(title, normalizedScenes)
-      const validCode = isVideoCodeSyntacticallyValid(rawCode) ? rawCode : fallbackCode
+      const salvagedCode = salvageTruncatedVideoCode(rawCode)
+      const validCode = salvagedCode || fallbackCode
       const code = validCode.slice(0, 48000)
+      const partialCode = !isVideoCodeSyntacticallyValid(rawCode) && rawCode ? rawCode.slice(0, 48000) : undefined
 
       artifact = {
         id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1140,8 +1296,16 @@ export function extractCanvasArtifact(replyText) {
         },
         scenes: normalizedScenes,
         code,
+        ...(isTruncated || parsed?._partialSalvaged ? { incomplete: true } : {}),
+        ...(partialCode ? { partialCode } : {}),
+        ...(isTruncated ? { rawPrefix: replyText.slice(openMatch.index) } : {}),
       }
     }
+  }
+
+  if (artifact && (kind === 'presentation' || kind === 'quiz') && (isTruncated || parsed?._partialSalvaged)) {
+    artifact.incomplete = true
+    artifact.rawPrefix = replyText.slice(openMatch.index)
   }
 
   let cleanReply = (replyText.slice(0, openMatch.index) + replyText.slice(removeEnd)).trim()

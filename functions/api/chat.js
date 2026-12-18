@@ -1,10 +1,13 @@
 import {
   createChatStreamParser,
   extractCanvasArtifact,
+  extractPartialCanvasDraft,
   extractThinkingAndReply,
   prepareChatPayload,
   resolveChatProviderConfig,
+  stitchCanvasContinuation,
 } from '../../shared/companion.js'
+import { extractOpenUiBlock } from '../../shared/openui.js'
 import {
   extractStudentMemories,
   heuristicPredictState,
@@ -90,7 +93,7 @@ export async function onRequestPost(context) {
 
     const wantsStream = body?.stream === true
 
-    const prepareTurn = async () => {
+    const prepareTurn = async (resumeOverride = null) => {
       const [existingMemories, crossChatContext, prediction] = await Promise.all([
         safePromise(getMemoriesForOwner(context.env, ownerId), [], 'getMemories'),
         safePromise(
@@ -147,7 +150,8 @@ export async function onRequestPost(context) {
             )
           : existingMemories
 
-      const prepared = prepareChatPayload(body, prediction, {
+      const effectiveBody = resumeOverride ? { ...body, resumeDraft: resumeOverride } : body
+      const prepared = prepareChatPayload(effectiveBody, prediction, {
         userName: authUser?.name,
         memories: latestMemories,
         crossChatContext,
@@ -184,13 +188,27 @@ export async function onRequestPost(context) {
 
       const data = await res.json()
       const msg = data.choices?.[0]?.message
+      const stitchedRaw =
+        body?.resumeDraft?.rawPrefix && !/<canvas\b/i.test(msg?.content || '')
+          ? stitchCanvasContinuation(body.resumeDraft.rawPrefix, msg?.content || '')
+          : msg?.content || ''
+
       const { reply: cleanedReply, thinking } = extractThinkingAndReply(
-        msg?.content,
+        stitchedRaw,
         prepared.severe,
         msg?.reasoning_content
       )
-      const { reply, artifact } = extractCanvasArtifact(cleanedReply)
-      if (!reply) return json({ error: 'Empty reply' }, 502)
+      const { reply: afterCanvasReply, artifact } = extractCanvasArtifact(cleanedReply)
+      const { reply, openuiAst } =
+        !prepared.crisis && !artifact
+          ? extractOpenUiBlock(afterCanvasReply)
+          : { reply: afterCanvasReply, openuiAst: null }
+
+      const finalReply =
+        reply ||
+        (openuiAst ? 'Put this together visually for you below.' : '') ||
+        (body?.resumeDraft?.partialReply || '')
+      if (!finalReply && !artifact && !openuiAst) return json({ error: 'Empty reply' }, 502)
 
       const safeThinking = prepared.crisis ? '' : thinking
       const lastUserMsg = [...prepared.messages].reverse().find((m) => m.role === 'user')
@@ -208,7 +226,7 @@ export async function onRequestPost(context) {
               }
             : null,
           assistantMessage: {
-            content: reply,
+            content: finalReply,
             at: Date.now() + 1,
             options: prepared.crisis ? [] : prediction.options,
             inviteGame: prepared.crisis ? 'none' : prediction.inviteGame,
@@ -224,9 +242,10 @@ export async function onRequestPost(context) {
 
       return json(
         {
-          reply,
+          reply: finalReply,
           thinking: safeThinking || undefined,
           artifact: prepared.crisis ? null : artifact,
+          openui: prepared.crisis ? null : openuiAst,
           mood: prediction.mood,
           angerScore: prediction.angerScore,
           approach: prediction.approach,
@@ -237,6 +256,7 @@ export async function onRequestPost(context) {
           searchSources: prepared.crisis
             ? []
             : searchData.results.map((r) => ({ title: r.title, url: r.url })),
+          economizer: prepared.economizerStats,
           predictor: prediction.source,
           provider: 'nvidia',
           model: usedModel,
@@ -276,10 +296,19 @@ export async function onRequestPost(context) {
             !hasImageAttachments && prepared.wantCanvas === 'none' && !prepared.crisis
           const provider = resolveChatProviderConfig(context.env, { preferFast })
           let usedModel = provider.model
+          let activeResumeDraft = body?.resumeDraft || null
 
           let rawContent = ''
           let rawReasoning = ''
           let usage = null
+          let canvasDeltaBuffer = ''
+
+          const flushCanvasDelta = () => {
+            if (!canvasDeltaBuffer) return
+            emit({ type: 'canvas_raw', delta: canvasDeltaBuffer })
+            canvasDeltaBuffer = ''
+          }
+
           const parser = createChatStreamParser({
             onThinking: (delta) => {
               if (!prepared.crisis) emit({ type: 'thinking', delta })
@@ -289,6 +318,10 @@ export async function onRequestPost(context) {
             },
             onCanvasStart: () => {
               emit({ type: 'status', stage: 'canvas' })
+            },
+            onCanvasDelta: (chunk) => {
+              canvasDeltaBuffer += chunk
+              if (canvasDeltaBuffer.length >= 320) flushCanvasDelta()
             },
           })
 
@@ -334,16 +367,48 @@ export async function onRequestPost(context) {
               }
             }
             parser.flush()
+            flushCanvasDelta()
           } catch (streamErr) {
+            flushCanvasDelta()
             console.warn('CF primary stream interrupted:', streamErr?.message || streamErr)
-            if (rawContent.trim().length < 40) {
+
+            const partialDraft = extractPartialCanvasDraft(
+              activeResumeDraft?.rawPrefix
+                ? stitchCanvasContinuation(activeResumeDraft.rawPrefix, rawContent)
+                : rawContent
+            )
+            const fastCfg = resolveChatProviderConfig(context.env, { preferFast: true })
+            usedModel = fastCfg.model
+
+            if (partialDraft && !partialDraft.closed) {
+              activeResumeDraft = { kind: partialDraft.kind, rawPrefix: partialDraft.rawPrefix }
+              const { prepared: resumePrepared } = await prepareTurn(activeResumeDraft)
+              const contRes = await fetchCompletionWithTimeout(
+                fastCfg,
+                resumePrepared,
+                false,
+                65000
+              ).catch(() => null)
+              if (contRes && contRes.ok) {
+                const data = await contRes.json().catch(() => ({}))
+                const msg = data.choices?.[0]?.message
+                if (msg?.content) {
+                  rawContent = stitchCanvasContinuation(activeResumeDraft.rawPrefix, msg.content)
+                }
+                if (typeof msg?.reasoning_content === 'string') {
+                  rawReasoning = [rawReasoning, msg.reasoning_content].filter(Boolean).join('\n\n')
+                }
+                usage = data.usage ?? usage
+              }
+            } else if (rawContent.trim().length < 40) {
               rawContent = ''
               rawReasoning = ''
-              const fastCfg = resolveChatProviderConfig(context.env, { preferFast: true })
-              usedModel = fastCfg.model
-              const fallbackRes = await fetchCompletionWithTimeout(fastCfg, prepared, false, 65000).catch(
-                () => null
-              )
+              const fallbackRes = await fetchCompletionWithTimeout(
+                fastCfg,
+                prepared,
+                false,
+                65000
+              ).catch(() => null)
               if (fallbackRes && fallbackRes.ok) {
                 const data = await fallbackRes.json().catch(() => ({}))
                 const msg = data.choices?.[0]?.message
@@ -355,13 +420,27 @@ export async function onRequestPost(context) {
             }
           }
 
+          const combinedRawContent =
+            activeResumeDraft?.rawPrefix && !/<canvas\b/i.test(rawContent)
+              ? stitchCanvasContinuation(activeResumeDraft.rawPrefix, rawContent)
+              : rawContent
+
           const { reply: cleanedReply, thinking } = extractThinkingAndReply(
-            rawContent,
+            combinedRawContent,
             prepared.severe,
             rawReasoning
           )
-          const { reply, artifact } = extractCanvasArtifact(cleanedReply)
-          if (!reply) {
+          const { reply: afterCanvasReply, artifact } = extractCanvasArtifact(cleanedReply)
+          const { reply, openuiAst } =
+            !prepared.crisis && !artifact
+              ? extractOpenUiBlock(afterCanvasReply)
+              : { reply: afterCanvasReply, openuiAst: null }
+
+          const finalReply =
+            reply ||
+            (openuiAst ? 'Put this together visually for you below.' : '') ||
+            (body?.resumeDraft?.partialReply || '')
+          if (!finalReply && !artifact && !openuiAst) {
             clearInterval(heartbeatTimer)
             emit({ type: 'error', error: 'AI response unavailable' })
             controller.close()
@@ -384,7 +463,7 @@ export async function onRequestPost(context) {
                   }
                 : null,
               assistantMessage: {
-                content: reply,
+                content: finalReply,
                 at: Date.now() + 1,
                 options: prepared.crisis ? [] : prediction.options,
                 inviteGame: prepared.crisis ? 'none' : prediction.inviteGame,
@@ -401,9 +480,10 @@ export async function onRequestPost(context) {
           clearInterval(heartbeatTimer)
           emit({
             type: 'done',
-            reply,
+            reply: finalReply,
             thinking: safeThinking || undefined,
             artifact: prepared.crisis ? null : artifact,
+            openui: prepared.crisis ? null : openuiAst,
             mood: prediction.mood,
             angerScore: prediction.angerScore,
             approach: prediction.approach,
@@ -414,6 +494,7 @@ export async function onRequestPost(context) {
             searchSources: prepared.crisis
               ? []
               : searchData.results.map((r) => ({ title: r.title, url: r.url })),
+            economizer: prepared.economizerStats,
             predictor: prediction.source,
             provider: 'nvidia',
             model: usedModel,
