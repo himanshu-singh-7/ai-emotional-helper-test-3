@@ -110,7 +110,7 @@ async function requestReply(
   try {
     const res = await sendChatMessage(requestPayload, {
       onStatus: (stage) => {
-        if (stage === 'canvas') {
+        if (stage === 'canvas' || stage === 'browser') {
           const id = ensureStreamMessage('canvas')
           useAppStore.getState().updateMessage(sessionId, id, { streamStage: 'canvas' })
         }
@@ -137,6 +137,15 @@ async function requestReply(
         useAppStore.getState().updateMessage(sessionId, id, {
           artifact: partialArtifact,
         })
+      },
+      onBrowserStep: (browserArtifact) => {
+        if (!browserArtifact) return
+        const id = ensureStreamMessage('canvas')
+        const store = useAppStore.getState()
+        store.updateMessage(sessionId, id, {
+          artifact: browserArtifact,
+        })
+        store.openCanvas(browserArtifact.id)
       },
     })
 

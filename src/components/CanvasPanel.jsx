@@ -5,6 +5,7 @@ import {
   Clapperboard,
   Copy,
   Download,
+  Globe,
   ListChecks,
   Maximize2,
   Minimize2,
@@ -21,6 +22,7 @@ import {
 } from '@/components/canvas/PresentationView.jsx'
 import { QuizRunnerView, quizToMarkdown } from '@/components/canvas/QuizRunnerView.jsx'
 import { VideoCanvasView } from '@/components/canvas/VideoCanvasView.jsx'
+import { BrowserCanvasView, browserToHtml, browserToMarkdown } from '@/components/canvas/BrowserCanvasView.jsx'
 import { videoToHtml, videoToMarkdown } from '@/lib/videoRuntime.js'
 import { EASE_DRAWER } from '@/lib/motion.ts'
 import { cn } from '@/lib/utils'
@@ -68,7 +70,9 @@ export function CanvasPanel() {
         ? presentationToMarkdown(activeArtifact)
         : activeArtifact.type === 'video'
           ? videoToMarkdown(activeArtifact)
-          : quizToMarkdown(activeArtifact)
+          : activeArtifact.type === 'browser'
+            ? browserToMarkdown(activeArtifact)
+            : quizToMarkdown(activeArtifact)
     try {
       await navigator.clipboard.writeText(md)
       setCopied(true)
@@ -96,6 +100,12 @@ export function CanvasPanel() {
       triggerDownload(
         `${slug || 'explainer-video'}.html`,
         videoToHtml(activeArtifact),
+        'text/html;charset=utf-8'
+      )
+    } else if (activeArtifact.type === 'browser') {
+      triggerDownload(
+        `${slug || 'browser-capture'}.html`,
+        browserToHtml(activeArtifact),
         'text/html;charset=utf-8'
       )
     } else {
@@ -134,6 +144,11 @@ export function CanvasPanel() {
                   <>
                     <Clapperboard className="h-3.5 w-3.5" strokeWidth={1.7} />
                     <span>Video</span>
+                  </>
+                ) : activeArtifact.type === 'browser' ? (
+                  <>
+                    <Globe className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    <span>Browser</span>
                   </>
                 ) : (
                   <>
@@ -223,6 +238,8 @@ export function CanvasPanel() {
                     <Presentation className="h-3 w-3" />
                   ) : art.type === 'video' ? (
                     <Clapperboard className="h-3 w-3" />
+                  ) : art.type === 'browser' ? (
+                    <Globe className="h-3 w-3" />
                   ) : (
                     <ListChecks className="h-3 w-3" />
                   )}
@@ -263,6 +280,14 @@ export function CanvasPanel() {
               />
             ) : activeArtifact.type === 'video' ? (
               <VideoCanvasView
+                artifact={activeArtifact}
+                onAskOcita={(prefix) => {
+                  setDraft(prefix)
+                  document.getElementById('ocita-composer')?.focus()
+                }}
+              />
+            ) : activeArtifact.type === 'browser' ? (
+              <BrowserCanvasView
                 artifact={activeArtifact}
                 onAskOcita={(prefix) => {
                   setDraft(prefix)

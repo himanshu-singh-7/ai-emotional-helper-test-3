@@ -15,13 +15,12 @@ export function clockTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-export function dayBucket(ts: number): 'Today' | 'Yesterday' | 'This week' | 'Earlier' {
+export function dayBucket(ts: number): 'Today' | 'Yesterday' | 'Previous 7 Days' | 'Earlier' {
   const now = new Date()
-  const date = new Date(ts)
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   if (ts >= startOfToday) return 'Today'
   if (ts >= startOfToday - 86400000) return 'Yesterday'
-  if (ts >= startOfToday - 6 * 86400000) return 'This week'
+  if (ts >= startOfToday - 6 * 86400000) return 'Previous 7 Days'
   return 'Earlier'
 }
 

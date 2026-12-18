@@ -151,7 +151,53 @@ export interface EconomizerStats {
   checkpointResumed?: boolean
 }
 
-export type CanvasArtifact = PresentationArtifact | QuizArtifact | VideoArtifact
+export interface BrowserPageItem {
+  url: string
+  siteName?: string
+  title: string
+  excerpt?: string
+  description?: string
+  faviconUrl?: string
+}
+
+export interface BrowserElementItem {
+  tag: 'link' | 'button'
+  label: string
+  url?: string
+}
+
+export interface BrowserStepItem {
+  id: string
+  action: string
+  target: string
+  url?: string
+  status: 'running' | 'ok' | 'error' | 'skipped'
+  detail?: string
+  router?: string
+}
+
+export interface BrowserArtifact {
+  id: string
+  type: 'browser'
+  title: string
+  currentUrl: string
+  faviconUrl?: string
+  screenshotDataUrl?: string
+  status?: 'ready' | 'navigating' | 'routing' | 'done' | 'error'
+  summary: string
+  pages: BrowserPageItem[]
+  elements: BrowserElementItem[]
+  images?: Array<{
+    url: string
+    fallbackUrl?: string
+    title?: string
+    kind?: 'logo' | 'portrait' | 'photo'
+  }>
+  steps: BrowserStepItem[]
+  incomplete?: boolean
+}
+
+export type CanvasArtifact = PresentationArtifact | QuizArtifact | VideoArtifact | BrowserArtifact
 
 export interface AttachmentPayload {
   name: string
@@ -201,10 +247,11 @@ export interface ChatResponse {
 }
 
 export interface ChatStreamCallbacks {
-  onStatus?: (stage: 'thinking' | 'canvas') => void
+  onStatus?: (stage: 'thinking' | 'canvas' | 'browser') => void
   onThinking?: (delta: string) => void
   onReply?: (delta: string) => void
   onCanvasProgress?: (artifact: CanvasArtifact | null, rawCanvas: string) => void
+  onBrowserStep?: (artifact: BrowserArtifact) => void
 }
 
 export interface ChessMoveResponse {
@@ -396,8 +443,17 @@ async function runChatAttempt(
             } catch {
               continue
             }
-            if (parsed.type === 'status' && (parsed.stage === 'thinking' || parsed.stage === 'canvas')) {
+            if (
+              parsed.type === 'status' &&
+              (parsed.stage === 'thinking' || parsed.stage === 'canvas' || parsed.stage === 'browser')
+            ) {
               callbacks?.onStatus?.(parsed.stage)
+            } else if (
+              parsed.type === 'browser_step' &&
+              parsed.artifact &&
+              typeof parsed.artifact === 'object'
+            ) {
+              callbacks?.onBrowserStep?.(parsed.artifact as BrowserArtifact)
             } else if (parsed.type === 'thinking' && typeof parsed.delta === 'string') {
               accThinking += parsed.delta
               if (accumulator) accumulator.thinking = accThinking
@@ -521,6 +577,33 @@ export async function sendChatMessage(
   throw lastError instanceof Error
     ? lastError
     : new ChatError('Ocita cannot reach the server.', 'offline')
+}
+
+export async function navigateBrowserSession({
+  url = '',
+  goal = '',
+}: {
+  url?: string
+  goal?: string
+}): Promise<BrowserArtifact | null> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 14000)
+  try {
+    const res = await fetch(`${API_BASE}/api/browser`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ navigate: true, mode: 'session', url, goal }),
+      signal: controller.signal,
+    })
+    if (!res.ok) return null
+    const data = await res.json().catch(() => null)
+    return data?.artifact && data.artifact.type === 'browser' ? (data.artifact as BrowserArtifact) : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function requestChessMove(fen: string, mood?: string | null): Promise<ChessMoveResponse> {

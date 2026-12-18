@@ -9,8 +9,8 @@ import {
   stitchCanvasContinuation,
 } from '../../shared/companion.js'
 import { extractOpenUiBlock } from '../../shared/openui.js'
-import { resolvePluginPrefs } from '../../shared/plugins.js'
-import { runBrowserReaderAgent } from '../../shared/browserAgent.js'
+import { detectBrowserIntent, extractUrlsFromTurn, resolvePluginPrefs } from '../../shared/plugins.js'
+import { runBrowserReaderAgent, runInteractiveBrowserSession } from '../../shared/browserAgent.js'
 import {
   extractStudentMemories,
   heuristicPredictState,
@@ -96,7 +96,7 @@ export async function onRequestPost(context) {
 
     const wantsStream = body?.stream === true
 
-    const prepareTurn = async (resumeOverride = null) => {
+    const prepareTurn = async (resumeOverride = null, onBrowserStep = null) => {
       const [existingMemories, crossChatContext, prediction] = await Promise.all([
         safePromise(getMemoriesForOwner(context.env, ownerId), [], 'getMemories'),
         safePromise(
@@ -115,6 +115,12 @@ export async function onRequestPost(context) {
       const isCrisisPre = body.crisis === true || preSafety.detected
       const skipMemoryExtract = isCrisisPre || prediction.wantCanvas !== 'none'
       const pluginPrefs = resolvePluginPrefs(body?.plugins)
+      const turnUrls = extractUrlsFromTurn(clefMessages)
+      const wantLiveBrowser =
+        !isCrisisPre &&
+        pluginPrefs.browser &&
+        prediction.wantCanvas === 'none' &&
+        detectBrowserIntent(clefMessages, turnUrls)
 
       const [searchData, extractedMemories] = await Promise.all([
         !isCrisisPre && prediction.needsSearch && prediction.searchQuery
@@ -137,22 +143,45 @@ export async function onRequestPost(context) {
           : Promise.resolve([]),
       ])
 
-      const browserContext =
-        !isCrisisPre && pluginPrefs.browser
-          ? await safePromise(
-              runBrowserReaderAgent({
-                messages: clefMessages,
-                wantCanvas: prediction.wantCanvas,
-                searchQuery: searchData.query || prediction.searchQuery,
-                searchResults: searchData.results,
-                env: context.env,
-                plugins: pluginPrefs,
-                crisis: isCrisisPre,
-              }),
-              { enabled: false, pages: [], images: [], providers: [] },
-              'browserReaderAgent'
-            )
-          : { enabled: false, pages: [], images: [], providers: [] }
+      let liveBrowserArtifact = null
+      let browserContext = { enabled: false, pages: [], images: [], providers: [] }
+
+      if (wantLiveBrowser && !resumeOverride) {
+        liveBrowserArtifact = await safePromise(
+          runInteractiveBrowserSession({
+            messages: clefMessages,
+            url: turnUrls[0] || '',
+            env: context.env,
+            onStep: onBrowserStep,
+          }),
+          null,
+          'interactiveBrowser'
+        )
+        if (liveBrowserArtifact) {
+          browserContext = {
+            enabled: true,
+            attemptedUrl: turnUrls[0] || liveBrowserArtifact.currentUrl || '',
+            pages: liveBrowserArtifact.pages || [],
+            images: liveBrowserArtifact.images || [],
+            steps: liveBrowserArtifact.steps || [],
+            providers: ['browser_agent'],
+          }
+        }
+      } else if (!isCrisisPre && pluginPrefs.browser) {
+        browserContext = await safePromise(
+          runBrowserReaderAgent({
+            messages: clefMessages,
+            wantCanvas: prediction.wantCanvas,
+            searchQuery: searchData.query || prediction.searchQuery,
+            searchResults: searchData.results,
+            env: context.env,
+            plugins: pluginPrefs,
+            crisis: isCrisisPre,
+          }),
+          { enabled: false, pages: [], images: [], providers: [] },
+          'browserReaderAgent'
+        )
+      }
 
       if (extractedMemories.length && ownerId) {
         await safePromise(
@@ -181,11 +210,11 @@ export async function onRequestPost(context) {
         browserContext,
       })
 
-      return { prediction, searchData, browserContext, latestMemories, prepared }
+      return { prediction, searchData, browserContext, liveBrowserArtifact, latestMemories, prepared }
     }
 
     if (!wantsStream) {
-      const { prediction, searchData, browserContext, latestMemories, prepared } = await prepareTurn()
+      const { prediction, searchData, browserContext, liveBrowserArtifact, latestMemories, prepared } = await prepareTurn()
       if (prepared.error) return json({ error: prepared.error }, 400)
 
       const hasImageAttachments =
@@ -221,9 +250,10 @@ export async function onRequestPost(context) {
         msg?.reasoning_content
       )
       const { reply: afterCanvasReply, artifact: rawArtifact } = extractCanvasArtifact(cleanedReply)
-      const artifact = !prepared.crisis
+      const enrichedCanvas = !prepared.crisis
         ? enrichCanvasWithBrowserMedia(rawArtifact, browserContext)
         : null
+      const artifact = !prepared.crisis ? enrichedCanvas || liveBrowserArtifact : null
       const { reply, openuiAst } =
         !prepared.crisis && !artifact
           ? extractOpenUiBlock(afterCanvasReply)
@@ -311,7 +341,13 @@ export async function onRequestPost(context) {
 
         try {
           emit({ type: 'status', stage: 'thinking' })
-          const { prediction, searchData, browserContext, latestMemories, prepared } = await prepareTurn()
+          const { prediction, searchData, browserContext, liveBrowserArtifact, latestMemories, prepared } = await prepareTurn(
+            null,
+            (snap) => {
+              emit({ type: 'status', stage: 'browser' })
+              if (snap) emit({ type: 'browser_step', artifact: snap })
+            }
+          )
           if (prepared.error) {
             clearInterval(heartbeatTimer)
             emit({ type: 'error', error: prepared.error })
@@ -460,9 +496,10 @@ export async function onRequestPost(context) {
             rawReasoning
           )
           const { reply: afterCanvasReply, artifact: rawArtifact } = extractCanvasArtifact(cleanedReply)
-          const artifact = !prepared.crisis
+          const enrichedCanvas = !prepared.crisis
             ? enrichCanvasWithBrowserMedia(rawArtifact, browserContext)
             : null
+          const artifact = !prepared.crisis ? enrichedCanvas || liveBrowserArtifact : null
           const { reply, openuiAst } =
             !prepared.crisis && !artifact
               ? extractOpenUiBlock(afterCanvasReply)

@@ -71,7 +71,7 @@ export default {
       },
       borderRadius: {
         sm: "6px",
-        md: "8px",
+        md: "10px",
         lg: "12px",
         xl: "16px",
         "2xl": "20px",

@@ -10,8 +10,8 @@ import {
   stitchCanvasContinuation,
 } from '../shared/companion.js'
 import { extractOpenUiBlock } from '../shared/openui.js'
-import { resolvePluginPrefs } from '../shared/plugins.js'
-import { runBrowserReaderAgent } from '../shared/browserAgent.js'
+import { detectBrowserIntent, extractUrlsFromTurn, resolvePluginPrefs } from '../shared/plugins.js'
+import { runBrowserReaderAgent, runInteractiveBrowserSession } from '../shared/browserAgent.js'
 import {
   extractStudentMemories,
   heuristicPredictState,
@@ -119,6 +119,12 @@ export default async function handler(req, res) {
     const isCrisisPre = body.crisis === true || preSafety.detected
     const skipMemoryExtract = isCrisisPre || prediction.wantCanvas !== 'none'
     const pluginPrefs = resolvePluginPrefs(body?.plugins)
+    const turnUrls = extractUrlsFromTurn(clefMessages)
+    const wantLiveBrowser =
+      !isCrisisPre &&
+      pluginPrefs.browser &&
+      prediction.wantCanvas === 'none' &&
+      detectBrowserIntent(clefMessages, turnUrls)
 
     const [searchData, extractedMemories] = await Promise.all([
       !isCrisisPre && prediction.needsSearch && prediction.searchQuery
@@ -141,22 +147,48 @@ export default async function handler(req, res) {
         : Promise.resolve([]),
     ])
 
-    const browserContext =
-      !isCrisisPre && pluginPrefs.browser
-        ? await safePromise(
-            runBrowserReaderAgent({
-              messages: clefMessages,
-              wantCanvas: prediction.wantCanvas,
-              searchQuery: searchData.query || prediction.searchQuery,
-              searchResults: searchData.results,
-              env: process.env,
-              plugins: pluginPrefs,
-              crisis: isCrisisPre,
-            }),
-            { enabled: false, pages: [], images: [], providers: [] },
-            'browserReaderAgent'
-          )
-        : { enabled: false, pages: [], images: [], providers: [] }
+    let liveBrowserArtifact = null
+    let browserContext = { enabled: false, pages: [], images: [], providers: [] }
+
+    if (wantLiveBrowser) {
+      if (wantsStream) writeSse(res, { type: 'status', stage: 'browser' })
+      liveBrowserArtifact = await safePromise(
+        runInteractiveBrowserSession({
+          messages: clefMessages,
+          url: turnUrls[0] || '',
+          env: process.env,
+          onStep: (snap) => {
+            if (wantsStream && snap) writeSse(res, { type: 'browser_step', artifact: snap })
+          },
+        }),
+        null,
+        'interactiveBrowser'
+      )
+      if (liveBrowserArtifact) {
+        browserContext = {
+          enabled: true,
+          attemptedUrl: turnUrls[0] || liveBrowserArtifact.currentUrl || '',
+          pages: liveBrowserArtifact.pages || [],
+          images: liveBrowserArtifact.images || [],
+          steps: liveBrowserArtifact.steps || [],
+          providers: ['browser_agent'],
+        }
+      }
+    } else if (!isCrisisPre && pluginPrefs.browser) {
+      browserContext = await safePromise(
+        runBrowserReaderAgent({
+          messages: clefMessages,
+          wantCanvas: prediction.wantCanvas,
+          searchQuery: searchData.query || prediction.searchQuery,
+          searchResults: searchData.results,
+          env: process.env,
+          plugins: pluginPrefs,
+          crisis: isCrisisPre,
+        }),
+        { enabled: false, pages: [], images: [], providers: [] },
+        'browserReaderAgent'
+      )
+    }
 
     if (extractedMemories.length && ownerId) {
       await safePromise(
@@ -343,9 +375,10 @@ export default async function handler(req, res) {
       rawReasoning
     )
     const { reply: afterCanvasReply, artifact: rawArtifact } = extractCanvasArtifact(cleanedReply)
-    const artifact = !prepared.crisis
+    const enrichedCanvas = !prepared.crisis
       ? enrichCanvasWithBrowserMedia(rawArtifact, browserContext)
       : null
+    const artifact = !prepared.crisis ? enrichedCanvas || liveBrowserArtifact : null
     const { reply, openuiAst } =
       !prepared.crisis && !artifact
         ? extractOpenUiBlock(afterCanvasReply)

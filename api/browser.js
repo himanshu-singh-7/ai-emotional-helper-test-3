@@ -1,4 +1,9 @@
-import { chooseBrowserActionWithDecisions, fetchAndReadWebPage } from '../shared/browserAgent.js'
+import {
+  chooseBrowserActionWithDecisions,
+  fetchAndReadWebPage,
+  runInteractiveBrowserSession,
+} from '../shared/browserAgent.js'
+import { extractUrlsFromTurn } from '../shared/plugins.js'
 import { searchImages, searchWeb } from '../shared/search.js'
 
 export default async function handler(req, res) {
@@ -9,13 +14,25 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {}
-    const url = typeof body.url === 'string' ? body.url.trim() : ''
+    const rawUrl = typeof body.url === 'string' ? body.url.trim() : ''
+    const url = rawUrl && !/^https?:\/\//i.test(rawUrl) && rawUrl.includes('.') ? `https://${rawUrl}` : rawUrl
     const query = typeof body.query === 'string' ? body.query.trim() : ''
     const kind = typeof body.kind === 'string' ? body.kind : 'photo'
     const goal = typeof body.goal === 'string' ? body.goal.trim() : ''
     const elements = Array.isArray(body.elements) ? body.elements : []
 
-    if (goal && elements.length > 0) {
+    if (body.navigate === true || (url && body.mode === 'session')) {
+      const normalizedUrl = url || extractUrlsFromTurn([{ role: 'user', content: goal }])[0] || ''
+      const artifact = await runInteractiveBrowserSession({
+        messages: goal ? [{ role: 'user', content: goal }] : [],
+        url: normalizedUrl,
+        goal,
+        env: process.env,
+      })
+      return res.status(200).json({ ok: true, artifact })
+    }
+
+    if (goal && elements.length > 0 && !body.navigate && !body.mode) {
       const step = await chooseBrowserActionWithDecisions({
         goal,
         pageUrl: url,
@@ -26,7 +43,7 @@ export default async function handler(req, res) {
     }
 
     const [page, web, imgs] = await Promise.all([
-      url ? fetchAndReadWebPage(url) : Promise.resolve(null),
+      url ? fetchAndReadWebPage(url, { env: process.env }) : Promise.resolve(null),
       query ? searchWeb({ query, env: process.env, maxResults: 4 }) : Promise.resolve({ results: [] }),
       query
         ? searchImages({ query, kind, env: process.env, maxResults: 6 })

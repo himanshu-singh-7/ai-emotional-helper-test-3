@@ -9,6 +9,7 @@ import {
   Copy,
   FileText,
   Gamepad2,
+  Globe,
   ListChecks,
   Presentation,
   RotateCcw,
@@ -330,6 +331,8 @@ export function MessageBubble({
                   <Presentation className="h-4 w-4" strokeWidth={1.65} />
                 ) : message.artifact.type === 'video' ? (
                   <Clapperboard className="h-4 w-4" strokeWidth={1.65} />
+                ) : message.artifact.type === 'browser' ? (
+                  <Globe className="h-4 w-4" strokeWidth={1.65} />
                 ) : (
                   <ListChecks className="h-4 w-4" strokeWidth={1.65} />
                 )}
@@ -351,7 +354,9 @@ export function MessageBubble({
                               : `${sec}s`
                           return `Video Studio · ${message.artifact.scenes?.length || 0} scenes · ${durLabel}`
                         })()
-                      : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
+                      : message.artifact.type === 'browser'
+                        ? `Live Browser · ${message.artifact.currentUrl ? message.artifact.currentUrl.replace(/^https?:\/\//, '').slice(0, 32) : 'Ready'}`
+                        : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
                   {message.artifact.incomplete ? ' · Partial saved' : ''}
                 </p>
               </div>

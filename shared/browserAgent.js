@@ -158,7 +158,132 @@ function extractReadableText(html) {
   return cleanSnippetText(decodeEntities(stripped), 1200)
 }
 
-export async function fetchAndReadWebPage(rawUrl, { timeoutMs = 3400 } = {}) {
+function extractFaviconUrl(html, pageUrl) {
+  const iconHref =
+    html.match(/<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']/i)?.[1] ||
+    html.match(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']/i)?.[1]
+  const abs = resolvePageUrl(pageUrl, iconHref)
+  if (abs) return abs
+  try {
+    const host = new URL(pageUrl).hostname
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`
+  } catch {
+    return ''
+  }
+}
+
+function extractInteractiveElements(html, pageUrl) {
+  const out = []
+  const seen = new Set()
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const attrs = m[1]
+    const href = attrs.match(/\bhref=["']([^"']+)["']/i)?.[1]
+    const abs = resolvePageUrl(pageUrl, href)
+    const label = cleanSnippetText(decodeEntities(m[2]), 64)
+    if (!abs || !label || label.length < 2 || seen.has(abs)) continue
+    seen.add(abs)
+    out.push({ tag: 'link', label, url: abs })
+    if (out.length >= 12) break
+  }
+  for (const m of html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) {
+    const label = cleanSnippetText(decodeEntities(m[2]), 64)
+    if (!label || label.length < 2 || seen.has(`btn:${label}`)) continue
+    seen.add(`btn:${label}`)
+    out.push({ tag: 'button', label, url: pageUrl })
+    if (out.length >= 16) break
+  }
+  return out.slice(0, 12)
+}
+
+function parseJinaMarkdownLinks(mdText, baseUrl) {
+  const out = []
+  const seen = new Set()
+  for (const m of String(mdText || '').matchAll(/\[([^\]]{2,64})\]\((https?:\/\/[^)\s]+)\)/g)) {
+    const label = cleanSnippetText(m[1], 64)
+    const abs = isSafePublicUrl(m[2])
+    if (!abs || !label || seen.has(abs) || /r\.jina\.ai/i.test(abs)) continue
+    if (/\.(png|jpg|jpeg|webp|svg|ico|css|js)(\?|$)/i.test(abs)) continue
+    seen.add(abs)
+    out.push({ tag: 'link', label, url: abs })
+    if (out.length >= 10) break
+  }
+  return out
+}
+
+async function fetchJinaSpaFallback(url, { timeoutMs = 4500 } = {}) {
+  const safe = isSafePublicUrl(url)
+  if (!safe) return null
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`https://r.jina.ai/${safe}`, {
+      method: 'GET',
+      headers: { 'User-Agent': READER_UA, Accept: 'text/plain,text/markdown' },
+      signal: controller.signal,
+    })
+    if (!res.ok) return null
+    const raw = await res.text()
+    const title = cleanSnippetText(raw.match(/^Title:\s*(.+)$/m)?.[1] || '', 120)
+    const bodyRaw = raw.replace(/^[\s\S]*?Markdown Content:\s*/i, '')
+    const cleanedText = cleanSnippetText(
+      bodyRaw
+        .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'),
+      1600
+    )
+    const elements = parseJinaMarkdownLinks(bodyRaw, safe)
+    return { title, excerpt: cleanedText, elements }
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchCloudflareBrowserSnapshot(url, env = {}, { timeoutMs = 7000 } = {}) {
+  const accountId = (env?.CLOUDFLARE_ACCOUNT_ID || (typeof process !== 'undefined' ? process.env?.CLOUDFLARE_ACCOUNT_ID : '') || '').trim()
+  const token = (env?.CLOUDFLARE_API_TOKEN || (typeof process !== 'undefined' ? process.env?.CLOUDFLARE_API_TOKEN : '') || '').trim()
+  if (!accountId || !token) return null
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/browser-rendering/snapshot`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          url,
+          gotoOptions: { waitUntil: 'networkidle2', timeout: 5500 },
+          screenshotOptions: { type: 'jpeg', quality: 75 },
+          viewport: { width: 1280, height: 800 },
+        }),
+        signal: controller.signal,
+      }
+    )
+    if (!res.ok) return null
+    const data = await res.json().catch(() => null)
+    const result = data?.result
+    if (!result) return null
+    return {
+      html: typeof result.content === 'string' ? result.content.slice(0, 260_000) : '',
+      screenshotDataUrl:
+        typeof result.screenshot === 'string' && result.screenshot.length > 100
+          ? `data:image/jpeg;base64,${result.screenshot}`
+          : undefined,
+    }
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function fetchAndReadWebPage(rawUrl, { timeoutMs = 4000, env = {} } = {}) {
   const url = isSafePublicUrl(rawUrl)
   if (!url) return null
 
@@ -174,49 +299,95 @@ export async function fetchAndReadWebPage(rawUrl, { timeoutMs = 3400 } = {}) {
       },
       redirect: 'follow',
       signal: controller.signal,
-    })
-    if (!res.ok) return null
-    const finalUrl = isSafePublicUrl(res.url || url) || url
-    const contentType = (res.headers.get('content-type') || '').toLowerCase()
-    if (!contentType.includes('text/html') && !contentType.includes('text/plain') && !contentType.includes('markdown')) {
-      return null
-    }
+    }).catch(() => null)
 
-    const rawText = await res.text()
-    const html = rawText.slice(0, 260_000)
+    if (res && res.ok) {
+      const finalUrl = isSafePublicUrl(res.url || url) || url
+      const contentType = (res.headers.get('content-type') || '').toLowerCase()
 
-    if (contentType.includes('text/plain') || contentType.includes('markdown')) {
-      return {
-        url: finalUrl,
-        siteName: new URL(finalUrl).hostname.replace(/^www\./, ''),
-        title: finalUrl,
-        description: '',
-        excerpt: cleanSnippetText(html, 1300),
-        images: [],
+      if (contentType.includes('text/plain') || contentType.includes('markdown')) {
+        const rawText = await res.text()
+        return {
+          url: finalUrl,
+          siteName: new URL(finalUrl).hostname.replace(/^www\./, ''),
+          title: finalUrl,
+          description: '',
+          excerpt: cleanSnippetText(rawText, 1500),
+          images: [],
+          elements: [],
+          faviconUrl: '',
+        }
+      }
+
+      if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
+        const rawText = await res.text()
+        let html = rawText.slice(0, 260_000)
+        let screenshotDataUrl
+
+        const rawTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || ''
+        const ogTitle = extractMetaTag(html, 'property', 'og:title')
+        let title = cleanSnippetText(decodeEntities(ogTitle || rawTitle), 120) || finalUrl
+        const siteName =
+          cleanSnippetText(extractMetaTag(html, 'property', 'og:site_name'), 60) ||
+          new URL(finalUrl).hostname.replace(/^www\./, '')
+        const description = cleanSnippetText(
+          extractMetaTag(html, 'property', 'og:description') ||
+            extractMetaTag(html, 'name', 'description'),
+          260
+        )
+        const faviconUrl = extractFaviconUrl(html, finalUrl)
+        let excerpt = extractReadableText(html)
+        let elements = extractInteractiveElements(html, finalUrl)
+        const images = extractPageImages(html, finalUrl, title)
+
+        // If site is a JS/React SPA (empty #root body), render via Cloudflare Browser Rendering or Jina Chrome Reader
+        if (excerpt.length < 180) {
+          const cfSnap = await fetchCloudflareBrowserSnapshot(finalUrl, env)
+          if (cfSnap?.html) {
+            html = cfSnap.html
+            screenshotDataUrl = cfSnap.screenshotDataUrl
+            const renderedText = extractReadableText(html)
+            if (renderedText.length > excerpt.length) excerpt = renderedText
+            const renderedEls = extractInteractiveElements(html, finalUrl)
+            if (renderedEls.length > elements.length) elements = renderedEls
+          }
+          if (excerpt.length < 180) {
+            const jina = await fetchJinaSpaFallback(finalUrl)
+            if (jina?.excerpt && jina.excerpt.length > excerpt.length) {
+              excerpt = jina.excerpt
+              if (jina.title && (!title || title === finalUrl)) title = jina.title
+              if (jina.elements?.length && elements.length < 3) elements = jina.elements
+            }
+          }
+        }
+
+        return {
+          url: finalUrl,
+          siteName,
+          title,
+          description,
+          excerpt: excerpt || description,
+          images,
+          elements,
+          faviconUrl,
+          ...(screenshotDataUrl ? { screenshotDataUrl } : {}),
+        }
       }
     }
 
-    const rawTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || ''
-    const ogTitle = extractMetaTag(html, 'property', 'og:title')
-    const title = cleanSnippetText(decodeEntities(ogTitle || rawTitle), 120) || finalUrl
-    const siteName =
-      cleanSnippetText(extractMetaTag(html, 'property', 'og:site_name'), 60) ||
-      new URL(finalUrl).hostname.replace(/^www\./, '')
-    const description = cleanSnippetText(
-      extractMetaTag(html, 'property', 'og:description') ||
-        extractMetaTag(html, 'name', 'description'),
-      260
-    )
-    const excerpt = extractReadableText(html)
-    const images = extractPageImages(html, finalUrl, title)
-
+    // Fallback if direct HTML fetch blocked or failed
+    const jina = await fetchJinaSpaFallback(url)
+    if (!jina) return null
+    const host = new URL(url).hostname.replace(/^www\./, '')
     return {
-      url: finalUrl,
-      siteName,
-      title,
-      description,
-      excerpt: excerpt || description,
-      images,
+      url,
+      siteName: host,
+      title: jina.title || host,
+      description: '',
+      excerpt: jina.excerpt,
+      images: [],
+      elements: jina.elements || [],
+      faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`,
     }
   } catch {
     return null
@@ -382,7 +553,7 @@ export async function runBrowserReaderAgent({
   const urlsToRead = candidateUrls.slice(0, 2)
 
   const [pagesRaw, imageBatches] = await Promise.all([
-    Promise.all(urlsToRead.map((u) => fetchAndReadWebPage(u, { timeoutMs: 3400 }))),
+    Promise.all(urlsToRead.map((u) => fetchAndReadWebPage(u, { timeoutMs: 4000, env }))),
     Promise.all(
       imageQueries.map((q) =>
         searchImages({ query: q.query, kind: q.kind, env, maxResults: 3, timeoutMs: 4000 })
@@ -484,4 +655,204 @@ export async function chooseBrowserActionWithDecisions({
     }
   }
   return { action: 'click', index: 0, element: list[0], source: 'heuristic' }
+}
+
+/**
+ * Runs a live multi-step Browser session that streams progress directly to the right-side Browser panel
+ * (`type: 'browser'`), fetching real SPA content + interactive controls + Gemini Decision routing.
+ */
+export async function runInteractiveBrowserSession({
+  messages = [],
+  url = '',
+  goal = '',
+  env = {},
+  onStep,
+} = {}) {
+  const urls = extractUrlsFromTurn(messages)
+  const targetUrl = isSafePublicUrl(url || urls[0] || '')
+  const artifactId = `browser_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+  const lastUser = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m.role === 'user')?.content || ''
+  const effectiveGoal = goal || lastUser || (targetUrl ? `Inspect ${targetUrl}` : 'Open interactive browser')
+
+  const emitSnapshot = async (snapshot) => {
+    if (typeof onStep === 'function') {
+      await onStep(snapshot)
+    }
+    return snapshot
+  }
+
+  if (!targetUrl) {
+    const readyArtifact = {
+      id: artifactId,
+      type: 'browser',
+      title: 'Live Browser',
+      currentUrl: '',
+      faviconUrl: '',
+      status: 'ready',
+      summary: 'Browser panel open and ready. Enter a website domain (like ferasetu.com) or paste any link to open and interact with it live.',
+      pages: [],
+      elements: [],
+      images: [],
+      steps: [
+        {
+          id: 'step-1',
+          action: 'open_panel',
+          target: 'Live Browser Tab',
+          status: 'ok',
+          detail: 'Waiting for a URL or domain to navigate.',
+          router: 'browser-agent',
+        },
+      ],
+    }
+    return emitSnapshot(readyArtifact)
+  }
+
+  const steps = [
+    {
+      id: 'step-1',
+      action: 'navigate',
+      target: targetUrl,
+      status: 'running',
+      detail: `Opening ${targetUrl} in headless reader...`,
+      router: 'browser-agent',
+    },
+  ]
+
+  await emitSnapshot({
+    id: artifactId,
+    type: 'browser',
+    title: targetUrl.replace(/^https?:\/\//, ''),
+    currentUrl: targetUrl,
+    status: 'navigating',
+    summary: `Loading ${targetUrl}...`,
+    pages: [],
+    elements: [],
+    images: [],
+    steps: [...steps],
+  })
+
+  const page1 = await fetchAndReadWebPage(targetUrl, { timeoutMs: 4800, env })
+  if (!page1) {
+    steps[0] = {
+      ...steps[0],
+      status: 'error',
+      detail: `Could not reach ${targetUrl} within timeout.`,
+    }
+    return emitSnapshot({
+      id: artifactId,
+      type: 'browser',
+      title: targetUrl.replace(/^https?:\/\//, ''),
+      currentUrl: targetUrl,
+      status: 'error',
+      summary: `Could not load ${targetUrl} cleanly right now.`,
+      pages: [],
+      elements: [],
+      images: [],
+      steps: [...steps],
+    })
+  }
+
+  steps[0] = {
+    ...steps[0],
+    status: 'ok',
+    detail: `Loaded "${page1.title}" (${page1.excerpt.length} chars read${page1.elements?.length ? `, ${page1.elements.length} interactive controls` : ''}).`,
+  }
+
+  const pages = [
+    {
+      url: page1.url,
+      siteName: page1.siteName,
+      title: page1.title,
+      excerpt: page1.excerpt,
+      description: page1.description,
+      faviconUrl: page1.faviconUrl,
+    },
+  ]
+
+  let activePage = page1
+  let allImages = page1.images || []
+
+  const snapshot1 = {
+    id: artifactId,
+    type: 'browser',
+    title: page1.title || page1.siteName || targetUrl,
+    currentUrl: page1.url,
+    faviconUrl: page1.faviconUrl || '',
+    screenshotDataUrl: page1.screenshotDataUrl,
+    status: page1.elements?.length > 0 ? 'routing' : 'done',
+    summary: page1.excerpt || page1.description || `Opened ${page1.url}.`,
+    pages: [...pages],
+    elements: page1.elements || [],
+    images: allImages,
+    steps: [...steps],
+  }
+  await emitSnapshot(snapshot1)
+
+  // Step 2: Use Gemini Decision 1 -> Decision 2 to choose whether to click a link/button when interactive elements exist
+  const actionableLinks = (page1.elements || []).filter((e) => e.tag === 'link' && e.url && e.url !== page1.url)
+  const shouldAutoFollow =
+    actionableLinks.length > 0 &&
+    /\b(click|check|find|pricing|about|features|docs|how|what|explore|open)\b/i.test(effectiveGoal)
+
+  if (shouldAutoFollow) {
+    const decision = await chooseBrowserActionWithDecisions({
+      goal: effectiveGoal,
+      pageUrl: page1.url,
+      elements: actionableLinks,
+      env,
+    })
+
+    if (decision.action !== 'done' && decision.element?.url && decision.element.url !== page1.url) {
+      steps.push({
+        id: 'step-2',
+        action: decision.action,
+        target: decision.element.label || decision.element.url,
+        url: decision.element.url,
+        status: 'running',
+        detail: `Clicking "${decision.element.label}" (${decision.source})...`,
+        router: decision.source,
+      })
+      await emitSnapshot({ ...snapshot1, status: 'navigating', steps: [...steps] })
+
+      const page2 = await fetchAndReadWebPage(decision.element.url, { timeoutMs: 4000, env })
+      if (page2) {
+        activePage = page2
+        pages.push({
+          url: page2.url,
+          siteName: page2.siteName,
+          title: page2.title,
+          excerpt: page2.excerpt,
+          description: page2.description,
+          faviconUrl: page2.faviconUrl,
+        })
+        allImages = normalizeImageResults([...allImages, ...(page2.images || [])], 8)
+        steps[1] = {
+          ...steps[1],
+          status: 'ok',
+          detail: `Navigated to "${page2.title}" (${page2.excerpt.length} chars read).`,
+        }
+      } else {
+        steps[1] = {
+          ...steps[1],
+          status: 'skipped',
+          detail: `Kept primary view (${decision.element.url} timed out).`,
+        }
+      }
+    }
+  }
+
+  return emitSnapshot({
+    id: artifactId,
+    type: 'browser',
+    title: activePage.title || page1.title || targetUrl,
+    currentUrl: activePage.url,
+    faviconUrl: activePage.faviconUrl || page1.faviconUrl || '',
+    screenshotDataUrl: activePage.screenshotDataUrl || page1.screenshotDataUrl,
+    status: 'done',
+    summary: activePage.excerpt || page1.excerpt || activePage.description || `Browsed ${activePage.url}.`,
+    pages,
+    elements: activePage.elements || page1.elements || [],
+    images: allImages,
+    steps,
+  })
 }

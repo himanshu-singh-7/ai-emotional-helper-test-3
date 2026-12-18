@@ -65,6 +65,10 @@ const STRUCTURED_UI_RE =
   /\b(compare|difference|vs\.?|versus|plan|schedule|steps|checklist|roadmap|breakdown|pros\s+and\s+cons|table|formula|summary|how\s+does|study\s+for|prepare\s+for)\b/i
 
 const URL_RE = /\bhttps?:\/\/[^\s<>()]+/i
+const BARE_DOMAIN_RE =
+  /(?<![@.\w/])([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|org|net|io|ai|dev|edu|gov|co|app|xyz|in|uk|me|sh|tech|site|club|page)(?:\/[^\s<>()"']*)?)/gi
+const BROWSER_INTENT_RE =
+  /\b(use\s+(?:the\s+)?browser|open\s+(?:(?:the\s+)?browser|(?:the\s+)?(?:site|website|link|url|page)|https?:\/\/|[a-z0-9-]+\.[a-z]{2,})|browse\s+(?:the\s+)?(?:web|site|page)?|(?:visit|check|inspect|fetch|read)\s+(?:https?:\/\/|[a-z0-9-]+\.[a-z]{2,})|click\s+(?:on\s+)?(?:the\s+)?(?:button|link)|go\s+to\s+(?:https?:\/\/|[a-z0-9-]+\.[a-z]{2,}))\b/i
 
 export function resolvePluginPrefs(raw = {}) {
   return {
@@ -140,6 +144,7 @@ export function runTokenEconomizer({
   resumeDraft,
   hasUrls = false,
   hasBrowserContext = false,
+  wantBrowser = false,
 }) {
   const economizerOn = plugins.tokenEconomizer !== false
   const enableCanvas = !crisis && wantCanvas !== 'none'
@@ -148,7 +153,7 @@ export function runTokenEconomizer({
   const enableBrowser =
     !crisis &&
     plugins.browser &&
-    (hasUrls || hasBrowserContext || wantCanvas === 'video' || wantCanvas === 'presentation')
+    (hasUrls || hasBrowserContext || wantBrowser || wantCanvas === 'video' || wantCanvas === 'presentation')
 
   const prunedTools = []
   if (economizerOn) {
@@ -197,8 +202,48 @@ export function runTokenEconomizer({
   }
 }
 
+function extractUrlsFromText(text) {
+  const source = String(text || '')
+  const out = []
+  for (const m of source.matchAll(new RegExp(URL_RE.source, 'gi'))) {
+    const clean = m[0].replace(/[.,!?;:'")]+$/g, '')
+    if (clean) out.push(clean)
+  }
+  for (const m of source.matchAll(BARE_DOMAIN_RE)) {
+    const clean = m[1].replace(/[.,!?;:'")]+$/g, '')
+    if (!clean) continue
+    const asHttps = `https://${clean}`
+    if (!out.some((existing) => existing.toLowerCase().includes(clean.toLowerCase()))) {
+      out.push(asHttps)
+    }
+  }
+  return [...new Set(out)]
+}
+
 export function extractUrlsFromTurn(messages = []) {
-  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || ''
-  const matches = lastUser.match(new RegExp(URL_RE.source, 'gi')) || []
-  return [...new Set(matches.slice(0, 3))]
+  const userMsgs = [...(Array.isArray(messages) ? messages : [])].filter((m) => m?.role === 'user').reverse()
+  const lastUser = userMsgs[0]?.content || ''
+  const currentUrls = extractUrlsFromText(lastUser)
+  if (currentUrls.length > 0) return currentUrls.slice(0, 3)
+
+  // If user says "use browser" / "open it" right after mentioning a domain, recover recent URL
+  if (BROWSER_INTENT_RE.test(lastUser)) {
+    for (const prev of userMsgs.slice(1, 3)) {
+      const found = extractUrlsFromText(prev?.content || '')
+      if (found.length > 0) return found.slice(0, 3)
+    }
+  }
+  return []
+}
+
+export function detectBrowserIntent(messages = [], explicitUrls = null) {
+  const normalizedMessages = typeof messages === 'string'
+    ? [{ role: 'user', content: messages }]
+    : Array.isArray(messages)
+      ? messages
+      : []
+  const urls = Array.isArray(explicitUrls) ? explicitUrls : extractUrlsFromTurn(normalizedMessages)
+  if (urls.length > 0) return true
+  const lastUser = [...normalizedMessages].reverse().find((m) => m?.role === 'user')?.content || ''
+  return BROWSER_INTENT_RE.test(lastUser)
 }
