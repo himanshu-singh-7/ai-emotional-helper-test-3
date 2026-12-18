@@ -3,7 +3,7 @@ import { Chess } from 'chess.js'
 export const EXPERIENTIAL_BASE_URL = 'https://api.experientiallabs.ai/v1'
 export const CLEF_MODEL = 'clef'
 export const GEMINI_DECISIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/decisions'
-export const GEMINI_DECISION_MODEL = 'gemini-decision-2'
+export const GEMINI_DECISION_MODEL = 'gemini-decision-1'
 
 const VALID_MOODS = new Set(['calm', 'anxious', 'low', 'angry', 'hopeful', 'overwhelmed', 'okay'])
 const VALID_APPROACHES = new Set(['listen', 'steady', 'honest'])
@@ -191,11 +191,19 @@ async function callExperientialSystemOne({ cleanState, questions, apiKey, model,
 }
 
 /**
- * Calls Google Gemini Decisions (`gemini-decision-2` -> `gemini-decision-1`) and/or
- * Experiential Labs (`clef` / `clef-flash`) single-pass System One endpoints.
- * Returns `data.answers` keyed by question id (and tags `._decisionProvider`).
+ * Routes single-pass System One classification across Experiential Labs (`clef`)
+ * and Google Gemini Decisions (`gemini-decision-1` -> `gemini-decision-2`).
+ * - `prefer: 'experiential'` (default for user emotion/mood understanding) uses Clef first.
+ * - `prefer: 'gemini'` (used for browser element routing) tries Decision 1 then Decision 2 first.
  */
-export async function callSystemOne({ state, questions, env = {}, timeoutMs = 2600 }) {
+export async function callSystemOne({
+  state,
+  questions,
+  env = {},
+  timeoutMs = 2600,
+  prefer = 'experiential',
+  geminiModels,
+}) {
   const cleanState = typeof state === 'string' ? state.trim() : ''
   if (!cleanState || !questions || typeof questions !== 'object') return null
 
@@ -206,44 +214,44 @@ export async function callSystemOne({ state, questions, env = {}, timeoutMs = 26
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
-  try {
-    const preferExperiential =
-      String(env.DECISION_PROVIDER || (typeof process !== 'undefined' ? process.env?.DECISION_PROVIDER : '') || '').toLowerCase() ===
-        'experiential' && Boolean(clefKey)
+  const runExperiential = async () => {
+    if (!clefKey) return null
+    return callExperientialSystemOne({
+      cleanState,
+      questions,
+      apiKey: clefKey,
+      model: getClefModel(env),
+      signal: controller.signal,
+    })
+  }
 
-    if (!preferExperiential && geminiKey) {
-      const primaryModel = getGeminiDecisionModel(env)
-      let answers = await callGeminiDecisions({
+  const runGemini = async () => {
+    if (!geminiKey) return null
+    const envModel = getGeminiDecisionModel(env)
+    const order =
+      Array.isArray(geminiModels) && geminiModels.length > 0
+        ? geminiModels
+        : envModel === 'gemini-decision-2'
+          ? ['gemini-decision-2', 'gemini-decision-1']
+          : ['gemini-decision-1', 'gemini-decision-2']
+    for (const m of order) {
+      const ans = await callGeminiDecisions({
         cleanState,
         questions,
         apiKey: geminiKey,
-        model: primaryModel,
+        model: m,
         signal: controller.signal,
       })
-      if (!answers && primaryModel === 'gemini-decision-2') {
-        answers = await callGeminiDecisions({
-          cleanState,
-          questions,
-          apiKey: geminiKey,
-          model: 'gemini-decision-1',
-          signal: controller.signal,
-        })
-      }
-      if (answers) return answers
+      if (ans) return ans
     }
-
-    if (clefKey) {
-      const answers = await callExperientialSystemOne({
-        cleanState,
-        questions,
-        apiKey: clefKey,
-        model: getClefModel(env),
-        signal: controller.signal,
-      })
-      if (answers) return answers
-    }
-
     return null
+  }
+
+  try {
+    if (prefer === 'gemini') {
+      return (await runGemini()) || (await runExperiential())
+    }
+    return (await runExperiential()) || (await runGemini())
   } catch {
     return null
   } finally {
@@ -746,7 +754,7 @@ export async function predictStudentState({ messages, env = {} }) {
     },
   }
 
-  const answers = await callSystemOne({ state, questions, env, timeoutMs: 2600 })
+  const answers = await callSystemOne({ state, questions, env, timeoutMs: 2600, prefer: 'experiential' })
   if (!answers) return fallback
 
   const mood = readChoiceAnswer(answers, 'mood', VALID_MOODS, fallback.mood)

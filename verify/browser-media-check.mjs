@@ -230,15 +230,31 @@ api.composeScene();
   )
   assert.ok(fillCalls >= 2, 'Expected auto visual showcase card to draw logo/media when JS omitted image calls')
 
-  // 4c. Gemini Decision 2 -> Decision 1 fallback & browser action step router test (mocked fetch)
+  // 4c. Separate quota routing checks:
+  // - Emotion detection calls Experiential Clef FIRST even if GEMINI_API_KEY is also set
+  // - Browser action routing calls gemini-decision-1 FIRST, then gemini-decision-2 on 429
   const realFetch = globalThis.fetch
-  const seenModels = []
+  const seenBrowserModels = []
+  const seenEmotionUrls = []
   globalThis.fetch = async (url, init) => {
     const u = String(url)
+    if (u.includes('/v1/systemone')) {
+      seenEmotionUrls.push(u)
+      return new Response(
+        JSON.stringify({
+          answers: {
+            mood: { choice: 'calm' },
+            angerScore: { score: 0 },
+            approach: { choice: 'steady' },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
     if (u.includes('/v1beta/decisions')) {
       const payload = JSON.parse(init.body)
-      seenModels.push(payload.model)
-      if (payload.model === 'gemini-decision-2') {
+      seenBrowserModels.push(payload.model)
+      if (payload.model === 'gemini-decision-1') {
         return new Response('rate limited', { status: 429 })
       }
       return new Response(
@@ -254,6 +270,18 @@ api.composeScene();
     return realFetch(url, init)
   }
   try {
+    const emotionAnswers = await callSystemOne({
+      state: 'I feel calm today',
+      questions: { mood: { type: 'choice', instructions: 'mood', criteria: { calm: 'calm' } } },
+      env: {
+        EXPERIENTIAL_API_KEY: 'exp-test-key',
+        GEMINI_API_KEY: 'AIzaTestFakeKeyForUnitCheck',
+      },
+      prefer: 'experiential',
+    })
+    assert.equal(emotionAnswers?.mood?.choice, 'calm')
+    assert.equal(seenEmotionUrls.length, 1, 'Expected Experiential Clef called first for emotion understanding')
+
     const step = await chooseBrowserActionWithDecisions({
       goal: 'Open the Hack Club starter guide',
       pageUrl: 'https://hackclub.com',
@@ -261,9 +289,12 @@ api.composeScene();
         { tag: 'a', text: 'Donate' },
         { tag: 'button', text: 'Start a club' },
       ],
-      env: { GEMINI_API_KEY: 'AIzaTestFakeKeyForUnitCheck' },
+      env: {
+        EXPERIENTIAL_API_KEY: 'exp-test-key',
+        GEMINI_API_KEY: 'AIzaTestFakeKeyForUnitCheck',
+      },
     })
-    assert.deepEqual(seenModels, ['gemini-decision-2', 'gemini-decision-1'])
+    assert.deepEqual(seenBrowserModels, ['gemini-decision-1', 'gemini-decision-2'])
     assert.equal(step.action, 'click')
     assert.equal(step.index, 1)
     assert.equal(step.element.text, 'Start a club')

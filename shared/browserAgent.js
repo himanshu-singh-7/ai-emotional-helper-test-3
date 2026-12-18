@@ -462,7 +462,14 @@ export async function chooseBrowserActionWithDecisions({
     },
   }
 
-  const answers = await callSystemOne({ state, questions, env, timeoutMs: 2200 })
+  const answers = await callSystemOne({
+    state,
+    questions,
+    env,
+    timeoutMs: 2200,
+    prefer: 'gemini',
+    geminiModels: ['gemini-decision-1', 'gemini-decision-2'],
+  })
   const picked = answers?.nextAction?.choice || answers?.nextAction?.label
   if (picked === 'finish') return { action: 'done', index: -1, source: 'decisions' }
   if (typeof picked === 'string' && picked.startsWith('el_')) {
