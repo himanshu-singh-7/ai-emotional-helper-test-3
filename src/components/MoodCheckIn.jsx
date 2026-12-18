@@ -37,7 +37,7 @@ export function MoodCheckIn({ variant = 'full' }) {
               onClick={() => setMood(selected ? null : mood.value)}
               aria-pressed={selected}
               className={cn(
-                'relative inline-flex h-[26px] items-center gap-1 rounded-full border px-2 text-[0.74rem] transition-colors duration-150 sm:h-8 sm:gap-1.5 sm:px-3 sm:text-[0.78rem]',
+                'relative inline-flex h-[26px] items-center gap-1 rounded-full border px-2 text-[0.72rem] transition-colors duration-150 sm:h-7 sm:gap-1.5 sm:px-2.5 sm:text-[0.75rem]',
                 selected
                   ? 'border-[hsl(var(--accent))]/55 text-ink'
                   : 'border-transparent bg-[hsl(var(--ink))]/[0.05] text-soft hover:bg-[hsl(var(--ink))]/[0.09] hover:text-ink'

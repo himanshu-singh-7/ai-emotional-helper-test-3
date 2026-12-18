@@ -11,7 +11,9 @@ import {
   Gamepad2,
   ListChecks,
   Presentation,
+  RotateCcw,
   Sparkles,
+  WifiOff,
   Wind,
 } from 'lucide-react'
 import { PresenceMark } from '@/components/Brand.jsx'
@@ -114,6 +116,7 @@ export function MessageBubble({
   onStartGame,
   onStartBreathing,
   onOpenArtifact,
+  onRetryTurn,
 }) {
   const textSize = useAppStore((s) => s.prefs.textSize)
   const reduceMotion = useAppStore((s) => s.prefs.reduceMotion)
@@ -306,64 +309,100 @@ export function MessageBubble({
             data-artifact-card="true"
             onClick={() => onOpenArtifact?.(message.artifact.id)}
             className={cn(
-              'press-scale group/artifact mt-3 flex w-full max-w-md items-center gap-3 rounded-xl border p-3 text-left transition-colors duration-150',
+              'press-scale group/artifact mt-3 flex w-full max-w-md flex-col gap-2.5 rounded-xl border p-3.5 text-left transition-colors duration-150',
               canvasOpen && activeCanvasId === message.artifact.id
                 ? 'border-[hsl(var(--accent))]/50 bg-[hsl(var(--accent))]/[0.08]'
                 : 'border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] hover:border-[hsl(var(--ink))]/22 hover:bg-[hsl(var(--surface-2))]'
             )}
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent))]/14 text-[hsl(var(--accent))]">
-              {message.artifact.type === 'presentation' ? (
-                <Presentation className="h-4 w-4" strokeWidth={1.65} />
-              ) : message.artifact.type === 'video' ? (
-                <Clapperboard className="h-4 w-4" strokeWidth={1.65} />
-              ) : (
-                <ListChecks className="h-4 w-4" strokeWidth={1.65} />
-              )}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.875rem] font-medium text-ink">
-                {message.artifact.title}
-              </p>
-              <p className="text-[0.75rem] text-soft">
-                {message.artifact.type === 'presentation'
-                  ? `Presentation · ${message.artifact.slides?.length || 0} slides`
-                  : message.artifact.type === 'video'
-                    ? (() => {
-                        const sec =
-                          message.artifact.scenes?.reduce((a, s) => a + (Number(s.duration) || 5), 0) || 0
-                        const durLabel =
-                          sec >= 60
-                            ? `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
-                            : `${sec}s`
-                        return `Programmatic Video · ${message.artifact.scenes?.length || 0} scenes · ${durLabel}`
-                      })()
-                    : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
-              </p>
+            <div className="flex w-full items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--accent))]/14 text-[hsl(var(--accent))]">
+                {message.artifact.type === 'presentation' ? (
+                  <Presentation className="h-4 w-4" strokeWidth={1.65} />
+                ) : message.artifact.type === 'video' ? (
+                  <Clapperboard className="h-4 w-4" strokeWidth={1.65} />
+                ) : (
+                  <ListChecks className="h-4 w-4" strokeWidth={1.65} />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.875rem] font-medium text-ink">
+                  {message.artifact.title}
+                </p>
+                <p className="text-[0.75rem] text-soft">
+                  {message.artifact.type === 'presentation'
+                    ? `Smart Slides · ${message.artifact.slides?.length || 0} slides`
+                    : message.artifact.type === 'video'
+                      ? (() => {
+                          const sec =
+                            message.artifact.scenes?.reduce((a, s) => a + (Number(s.duration) || 5), 0) || 0
+                          const durLabel =
+                            sec >= 60
+                              ? `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
+                              : `${sec}s`
+                          return `Video Studio · ${message.artifact.scenes?.length || 0} scenes · ${durLabel}`
+                        })()
+                      : `Interactive Quiz · ${message.artifact.questions?.length || 0} questions`}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[0.75rem] font-medium',
+                  canvasOpen && activeCanvasId === message.artifact.id
+                    ? 'border-[hsl(var(--accent))]/40 bg-[hsl(var(--accent))]/12 text-[hsl(var(--accent))]'
+                    : 'border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] text-ink'
+                )}
+              >
+                {canvasOpen && activeCanvasId === message.artifact.id ? (
+                  <>
+                    <span className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--accent))]" />
+                    <span>Viewing</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Open</span>
+                    <ArrowUpRight
+                      className="h-3.5 w-3.5 transition-transform duration-150 group-hover/artifact:translate-x-0.5 group-hover/artifact:-translate-y-0.5"
+                      strokeWidth={1.6}
+                    />
+                  </>
+                )}
+              </span>
             </div>
-            <span
-              className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[0.75rem] font-medium',
-                canvasOpen && activeCanvasId === message.artifact.id
-                  ? 'border-[hsl(var(--accent))]/40 bg-[hsl(var(--accent))]/12 text-[hsl(var(--accent))]'
-                  : 'border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] text-ink'
-              )}
-            >
-              {canvasOpen && activeCanvasId === message.artifact.id ? (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--accent))]" />
-                  <span>Viewing</span>
-                </>
-              ) : (
-                <>
-                  <span>View</span>
-                  <ArrowUpRight
-                    className="h-3.5 w-3.5 transition-transform duration-150 group-hover/artifact:translate-x-0.5 group-hover/artifact:-translate-y-0.5"
-                    strokeWidth={1.6}
-                  />
-                </>
-              )}
-            </span>
+
+            {/* Manus-style Artifact Filmstrip Preview */}
+            {message.artifact.type === 'video' && Array.isArray(message.artifact.scenes) && message.artifact.scenes.length > 0 && (
+              <div className="flex flex-wrap gap-1 border-t border-[hsl(var(--ink))]/[0.07] pt-2">
+                {message.artifact.scenes.slice(0, 3).map((sc, si) => (
+                  <span
+                    key={sc.id || si}
+                    className="inline-flex max-w-[130px] items-center gap-1 truncate rounded border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-1.5 py-0.5 text-[0.6875rem] text-soft"
+                  >
+                    <span className="font-mono text-[0.625rem] text-[hsl(var(--accent))]">{si + 1}</span>
+                    <span className="truncate">{sc.title}</span>
+                  </span>
+                ))}
+                {message.artifact.scenes.length > 3 && (
+                  <span className="rounded px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-ink">
+                    +{message.artifact.scenes.length - 3}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {message.artifact.type === 'presentation' && Array.isArray(message.artifact.slides) && message.artifact.slides.length > 0 && (
+              <div className="flex flex-wrap gap-1 border-t border-[hsl(var(--ink))]/[0.07] pt-2">
+                {message.artifact.slides.slice(0, 3).map((sl, si) => (
+                  <span
+                    key={sl.id || si}
+                    className="inline-flex max-w-[130px] items-center gap-1 truncate rounded border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-1.5 py-0.5 text-[0.6875rem] text-soft"
+                  >
+                    <span className="font-mono text-[0.625rem] text-[hsl(var(--accent))]">{si + 1}</span>
+                    <span className="truncate">{sl.title}</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </button>
         )}
 
@@ -426,10 +465,12 @@ export function MessageBubble({
 
         <div
           className={cn(
-            'mt-2 flex items-center gap-2 transition-opacity duration-150',
+            'mt-2 flex flex-wrap items-center gap-2 transition-opacity duration-150',
             showTyping
               ? 'opacity-0'
-              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+              : message.offlineFallback
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           )}
         >
           <button
@@ -444,6 +485,20 @@ export function MessageBubble({
             )}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
+
+          {message.offlineFallback && onRetryTurn && (
+            <button
+              type="button"
+              onClick={onRetryTurn}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2.5 text-[0.72rem] font-medium text-soft transition-colors duration-150 hover:border-[hsl(var(--accent))]/45 hover:text-ink"
+              title="Reconnected? Upgrade this answer with full live AI"
+            >
+              <WifiOff className="h-3 w-3 text-[hsl(var(--lamp))]" strokeWidth={1.7} />
+              <span>Offline mode</span>
+              <RotateCcw className="h-3 w-3 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+              <span>Retry live AI</span>
+            </button>
+          )}
         </div>
       </div>
     </motion.article>

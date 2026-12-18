@@ -183,7 +183,7 @@ function canvasLine(wantCanvas, hasAttachments) {
 
   if (wantCanvas === 'presentation') {
     return `${fileTip}
-CANVAS MODE — PRESENTATION:
+CANVAS MODE — SMART PRESENTATION:
 The student wants a presentation / slide deck. Write 1–2 brief, warm friend-like sentences introducing the deck, then immediately output ONE valid JSON block inside <canvas type="presentation">...</canvas> (and NOTHING after the closing </canvas> tag):
 <canvas type="presentation">
 {
@@ -193,25 +193,58 @@ The student wants a presentation / slide deck. Write 1–2 brief, warm friend-li
   "slides": [
     {
       "layout": "title",
+      "kicker": "Topic overview",
       "title": "Main Title",
-      "subtitle": "Subtitle or presenter angle",
-      "highlight": "One crisp takeaway",
-      "bullets": [],
+      "subtitle": "Clear framing sentence",
+      "highlight": "One crisp thesis takeaway",
+      "bullets": ["Scope tag 1", "Scope tag 2"],
       "speakerNotes": "Natural 1-2 sentence talking note for presenting this slide"
     },
     {
-      "layout": "bullets",
-      "title": "Slide Heading",
-      "bullets": ["Short punchy point (max 14 words)", "Second point", "Third point"],
-      "highlight": "Key number or phrase (optional)",
+      "layout": "split",
+      "title": "Core Mechanism",
+      "subtitle": "How the pieces connect in practice.",
+      "highlight": "Key mental model in one line",
+      "bullets": ["First concrete insight", "Second concrete insight", "Third concrete insight"],
       "speakerNotes": "What to say out loud"
+    },
+    {
+      "layout": "metrics",
+      "title": "Key Numbers & Complexity",
+      "metrics": [
+        { "value": "O(log n)", "label": "Lookup steps", "note": "Halves range each pass" },
+        { "value": "20", "label": "Max checks for 1M items", "note": "Versus 1,000,000 linear" }
+      ],
+      "bullets": [],
+      "speakerNotes": "Highlight why the scaling difference matters."
+    },
+    {
+      "layout": "compare",
+      "title": "Method A vs Method B",
+      "compare": {
+        "left": { "heading": "Method A", "points": ["Fastest on sorted input", "O(1) extra memory"] },
+        "right": { "heading": "Method B", "points": ["Works on unsorted data", "O(n) scan time"] }
+      },
+      "bullets": [],
+      "speakerNotes": "Contrast trade-offs clearly."
+    },
+    {
+      "layout": "timeline",
+      "title": "Step-by-Step Sequence",
+      "steps": [
+        { "label": "Check preconditions", "detail": "Verify sorted order first" },
+        { "label": "Inspect midpoint", "detail": "Compare target to middle value" },
+        { "label": "Narrow bounds", "detail": "Keep only the half that can match" }
+      ],
+      "bullets": [],
+      "speakerNotes": "Walk through the sequence steadily."
     }
   ]
 }
 </canvas>
-Rules for presentation JSON:
-- Generate 5 to 8 well-paced slides (layouts: "title", "bullets", "split", "quote", "summary").
-- Keep bullet points crisp (3-5 bullets max per slide, <= 16 words each—real slides, not walls of text).
+Rules for smart presentation JSON:
+- Generate 5 to 8 well-paced slides mixing varied layouts ("title", "split", "editorial", "metrics", "compare", "timeline", "quote", "summary") matched to each slide's content—never output 5 identical bullet slides in a row.
+- Keep copy crisp, specific, and human (<= 14 words per point, no hype adjectives, no all-caps labels).
 - Valid JSON only (no trailing commas, escape quotes properly).`
   }
 
@@ -252,7 +285,7 @@ Rules for quiz JSON:
 
   if (wantCanvas === 'video') {
     return `${fileTip}
-CANVAS MODE — PROGRAMMATIC EXPLAINER VIDEO:
+CANVAS MODE — PROGRAMMATIC EXPLAINER VIDEO (REMOTION / HYPERFRAME STUDIO):
 The student wants a programmatic explainer video coded to visually teach/explain a subject. Write 1–2 brief, warm friend-like sentences introducing the video, then immediately output ONE <canvas type="video">...</canvas> block (and NOTHING after </canvas>) containing metadata JSON followed by a \`\`\`js code block for the \`render(ctx, api)\` body:
 <canvas type="video">
 {
@@ -260,6 +293,7 @@ The student wants a programmatic explainer video coded to visually teach/explain
   "subject": "Core topic or subject",
   "theme": "midnight",
   "fps": 30,
+  "audio": { "music": "warm-pad", "sfx": true },
   "scenes": [
     { "id": "s1", "title": "Hook & Intuition", "duration": 5, "caption": "Short spoken-style 1-2 sentence explanation for scene 1." },
     { "id": "s2", "title": "Core Mechanism", "duration": 6, "caption": "Clear visual narration of what is animating in scene 2." },
@@ -269,35 +303,42 @@ The student wants a programmatic explainer video coded to visually teach/explain
 }
 \`\`\`js
 // Stage is 1280x720. Globals available: ctx (CanvasRenderingContext2D), api, Math.
-// api fields: t, duration, progress, sceneIndex, sceneId, scene, st (scene time), sp (scene progress 0..1),
-//   W (1280), H (720), cx (640), cy (360), colors ({ bg, surface, ink, muted, accent, accent2, green, amber, rose, purple, grid })
-// api helpers:
+// api fields: t, duration, progress, fps, frame, totalFrames, sceneFrame, sceneIndex, sceneId, scene, st, sp,
+//   W (1280), H (720), cx (640), cy (360), fonts ({ sans, serif, mono }),
+//   colors ({ bg, surface, ink, muted, accent, accent2, green, amber, rose, purple, grid })
+// api motion & audio helpers:
 //   clamp(v, min=0, max=1), lerp(a, b, t), ease(t), easeOut(t), easeIn(t), spring(t), sub(p, startFrac, endFrac)
-//   clear(), grid(step=64, alpha=0.08), title(text, subtitle?, alpha=1), badge(label, x, y, color?)
-//   text(str, x, y, { size, color, align, baseline, weight, font, maxWidth, alpha }), formula(str, x, y, { color, alpha, size })
+//   camera({ zoom, panX, panY, focusX, focusY }, () => { ... }), layer({ alpha, x, y, scale, rotate }, () => { ... })
+//   sfx("pop" | "chime" | "whoosh" | "tick" | "resolve", "uniqueCueId")
+// api visual primitives:
+//   clear(), grid(step=64, alpha=0.08), title(text, subtitle?, alpha=1, { kickerText?, serif? }), kicker(label, x, y, { color?, alpha? })
+//   text(str, x, y, { size, color, align, baseline, weight, font, maxWidth, alpha })
+//   kineticText(str, x, y, { progress, stagger, size, weight, color, align, font, alpha })
+//   counter(from, to, x, y, { progress, decimals, prefix, suffix, size, color, align, label, alpha })
+//   callout(title, body, x, y, w, h, { accent, progress, alpha })
+//   codeBlock(lines, x, y, w, h, { highlightLine, title, progress, alpha })
+//   timelineTrack(steps, x, y, w, { activeIndex, progress, alpha })
+//   arrayRow(items, x, y, { activeIndex, lowIndex, highIndex, foundIndex, cellW, cellH, gap, progress, alpha })
+//   wave(fn, x, y, w, h, { amplitude, freq, phase, color, width, progress, baseline, alpha })
+//   captionBar(text, { alpha }), badge(label, x, y, color?), formula(str, x, y, { color, alpha, size })
 //   card(x, y, w, h, { fill, stroke, radius, alpha }), rect(x, y, w, h, { fill, stroke, width, radius, alpha, label })
 //   circle(x, y, r, { fill, stroke, width, progress, alpha, label }), line(x1, y1, x2, y2, { color, width, progress, dashed, alpha })
 //   arrow(x1, y1, x2, y2, { color, width, progress, dashed, label, alpha })
-//   axes(x, y, w, h, { xMin, xMax, yMin, yMax, xLabel, yLabel, alpha })
-//   plot(fn, x, y, w, h, { xMin, xMax, yMin, yMax, color, width, progress, alpha })
-//   barChart(items, x, y, w, h, { progress, maxVal, alpha }) // items: [{ label, value, color?, highlight? }]
-//   nodes(list, edges, { progress, alpha }) // list: [{ x, y, r, label, color? }], edges: [{ from, to, label?, color? }]
+//   axes(x, y, w, h, { xMin, xMax, yMin, yMax, xLabel, yLabel, alpha }), plot(fn, x, y, w, h, { xMin, xMax, yMin, yMax, color, width, progress, alpha })
+//   barChart(items, x, y, w, h, { progress, maxVal, alpha }), nodes(list, edges, { progress, alpha })
 api.clear();
 api.grid(64, 0.06);
-const p = api.easeOut(api.sp);
-if (api.sceneIndex === 0) {
-  api.title("Hook & Intuition", "Visualizing the core idea step by step", p);
-} else {
-  api.title(api.scene.title, api.subject || "", 1);
-}
+const enter = api.easeOut(api.sub(api.sp, 0, 0.35));
+if (api.sp > 0.05 && api.sp < 0.12) api.sfx("pop", "s" + api.sceneIndex);
+api.title(api.scene.title, api.subject || "", enter, { kickerText: "Scene " + (api.sceneIndex + 1), serif: true });
 \`\`\`
 </canvas>
-Rules for programmatic video:
-- Design 4 to 14 well-paced scenes: ~30–60s (5–8 scenes) for quick concepts, or 8–14 scenes (~90–120s / 2 minutes) when asked for a deep, thorough, or 2-minute explanation. Each scene can run 4–15s with clear, spoken-style captions.
-- Write real, working, self-contained JavaScript inside \`\`\`js ... \`\`\` that branches cleanly on \`api.sceneIndex\` (0, 1, 2, ...) and animates every scene genuinely using \`api.sp\`, \`api.sub(api.sp, a, b)\`, \`api.easeOut(...)\`, \`ctx\`, diagrams, math plots, particles, bars, graphs, arrows, or step-by-step geometry/code traces specific to the requested subject!
-- Keep code modular and concise (helper functions for repeated diagrams/steps) so long 1–2 minute videos stay clean, finish the closing code fence and </canvas> well inside the output limit.
-- Keep all coordinates inside 1280x720 with generous padding (x: 80..1200, y: 120..620) so nothing overlaps or clips. Never leave any scene blank or static.
-- Do NOT use window, document, fetch, eval, or external libraries—only ctx, api, and Math.`
+Rules for programmatic video (Zero AI Slop):
+- Design 4 to 12 well-paced scenes (~30–90s, or 8–14 scenes for 2-minute deep dives). Set \`audio.music\` to \`"warm-pad"\`, \`"study-pulse"\`, \`"ambient-drone"\`, or \`"off"\`.
+- Compose multi-layered motion with \`api.camera\`, \`api.layer\`, staggered \`api.sub(api.sp, a, b)\`, \`api.kineticText\`, \`api.codeBlock\`, \`api.arrayRow\`, \`api.timelineTrack\`, \`api.callout\`, \`api.wave\`, \`api.plot\`, \`api.barChart\`, or \`api.nodes\`—never leave empty static boxes or generic placeholder circles.
+- Trigger subtle \`api.sfx("pop" | "chime" | "tick", "id")\` inside narrow \`api.sp\` windows on key reveals.
+- Keep all coordinates inside 1280x720 with generous padding (x: 80..1200, y: 140..640) so nothing clips or overlaps.
+- Keep code modular and concise so the closing code fence and </canvas> finish cleanly. Do NOT use window, document, fetch, eval, or external libraries.`
   }
 
   const optionalCanvasHint = `CANVAS CAPABILITY: Only if the student explicitly asks to build a presentation/slides, code an explainer video/animation, or make/take a study quiz, you may output a <canvas type="presentation">{...}</canvas>, <canvas type="video">{...}\n\`\`\`js\n...\n\`\`\`</canvas>, or <canvas type="quiz">{...}</canvas> artifact block so it opens automatically in the side Canvas. Otherwise just chat normally.`
@@ -934,22 +975,68 @@ export function extractCanvasArtifact(replyText) {
   let artifact = null
   if (parsed && typeof parsed === 'object') {
     if (kind === 'presentation' && Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+      const VALID_LAYOUTS = ['title', 'editorial', 'bullets', 'split', 'metrics', 'compare', 'timeline', 'quote', 'summary']
       const slides = parsed.slides
-        .filter((s) => s && (s.title || (Array.isArray(s.bullets) && s.bullets.length)))
+        .filter(
+          (s) =>
+            s &&
+            (s.title ||
+              (Array.isArray(s.bullets) && s.bullets.length) ||
+              (Array.isArray(s.metrics) && s.metrics.length) ||
+              (Array.isArray(s.steps) && s.steps.length) ||
+              s.compare)
+        )
         .slice(0, 14)
         .map((s, idx) => ({
           id: `slide-${idx + 1}`,
-          layout: ['title', 'bullets', 'split', 'quote', 'summary'].includes(s.layout)
+          layout: VALID_LAYOUTS.includes(s.layout)
             ? s.layout
             : idx === 0
               ? 'title'
-              : 'bullets',
+              : 'split',
+          kicker: s.kicker ? String(s.kicker).slice(0, 80) : '',
           title: String(s.title || `Slide ${idx + 1}`).slice(0, 120),
           subtitle: s.subtitle ? String(s.subtitle).slice(0, 180) : '',
           highlight: s.highlight ? String(s.highlight).slice(0, 160) : '',
           bullets: Array.isArray(s.bullets)
             ? s.bullets.map((b) => String(b).trim()).filter(Boolean).slice(0, 6)
             : [],
+          metrics: Array.isArray(s.metrics)
+            ? s.metrics
+                .filter((m) => m && (m.value !== undefined || m.label))
+                .slice(0, 4)
+                .map((m) => ({
+                  value: String(m.value ?? '').slice(0, 32),
+                  label: String(m.label ?? '').slice(0, 80),
+                  note: m.note ? String(m.note).slice(0, 80) : '',
+                }))
+            : undefined,
+          compare:
+            s.compare && s.compare.left && s.compare.right
+              ? {
+                  left: {
+                    heading: String(s.compare.left.heading || 'Option A').slice(0, 60),
+                    points: Array.isArray(s.compare.left.points)
+                      ? s.compare.left.points.map((p) => String(p).trim()).filter(Boolean).slice(0, 5)
+                      : [],
+                  },
+                  right: {
+                    heading: String(s.compare.right.heading || 'Option B').slice(0, 60),
+                    points: Array.isArray(s.compare.right.points)
+                      ? s.compare.right.points.map((p) => String(p).trim()).filter(Boolean).slice(0, 5)
+                      : [],
+                  },
+                }
+              : undefined,
+          steps: Array.isArray(s.steps)
+            ? s.steps
+                .filter((st) => st && (st.label || st.title))
+                .slice(0, 6)
+                .map((st) => ({
+                  label: String(st.label || st.title || '').slice(0, 80),
+                  detail: st.detail ? String(st.detail).slice(0, 140) : '',
+                }))
+            : undefined,
           speakerNotes: s.speakerNotes ? String(s.speakerNotes).slice(0, 500) : '',
         }))
 
@@ -1045,6 +1132,12 @@ export function extractCanvasArtifact(replyText) {
           ? parsed.theme
           : 'midnight',
         fps: parsed.fps === 60 ? 60 : 30,
+        audio: {
+          music: ['warm-pad', 'study-pulse', 'ambient-drone', 'off'].includes(parsed.audio?.music)
+            ? parsed.audio.music
+            : 'warm-pad',
+          sfx: parsed.audio?.sfx !== false,
+        },
         scenes: normalizedScenes,
         code,
       }

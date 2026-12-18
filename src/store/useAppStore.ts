@@ -60,6 +60,7 @@ export interface Message {
   streaming?: boolean
   streamStage?: 'thinking' | 'writing' | 'canvas'
   streamed?: boolean
+  offlineFallback?: boolean
 }
 
 export interface ChatSession {

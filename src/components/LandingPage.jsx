@@ -22,18 +22,18 @@ import { EASE_OUT, POPOVER_MOTION, VIEWPORT_REVEAL } from '@/lib/motion.ts'
 const HOW_PILLARS = [
   {
     Icon: Clapperboard,
-    title: 'Programmatic explainer videos in Canvas',
-    copy: 'Ask Ocita to explain any subject and it codes an animated 2D video (up to 2+ minutes) with editable JavaScript, captions, and WebM or HTML export.',
+    title: 'Animated explainer videos with sound',
+    copy: 'Ask how a sorting algorithm, proof, or pathway works. Ocita builds a multi-scene video with a timeline, background music, and sound cues you can edit or export.',
   },
   {
     Icon: SlidersHorizontal,
-    title: 'Paced to your nervous system',
-    copy: 'Switch between Slow, Steady, or Quick pacing, turn on Focus mode to hide older history, or launch a 4-7-8 breath reset from any room.',
+    title: 'Smart slides without template clutter',
+    copy: 'Turn messy lecture notes into a clean deck. Each slide picks a layout that fits the content, from side-by-side comparisons to step tracks and speaker notes.',
   },
   {
     Icon: ShieldCheck,
-    title: 'Private student account and memory',
-    copy: 'Ocita remembers your courses, preferred name, and study context across chats, and lets you inspect or delete individual memories anytime.',
+    title: 'Your pace, plus private memory',
+    copy: 'Slow replies down when your head is loud, toggle Focus mode to hide older history, and inspect or delete saved course details anytime.',
   },
 ]
 
@@ -212,13 +212,13 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
               transition={{ duration: 0.4, ease: EASE_OUT }}
               className="mx-auto max-w-2xl text-center"
             >
-              <h1 className="font-serif text-[2.2rem] font-normal leading-[1.08] tracking-[-0.01em] [word-spacing:0.05em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[3.05rem] lg:text-[3.4rem]">
-                A calm room for late nights{' '}
+              <h1 className="font-serif text-[2.35rem] font-normal leading-[1.08] tracking-[-0.025em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[3.2rem] lg:text-[3.55rem]">
+                A quiet desk for late nights{' '}
                 <br className="hidden sm:inline" />
-                and hard classes.
+                and stuck classes.
               </h1>
-              <p className="mx-auto mt-3.5 max-w-[54ch] text-[0.9375rem] leading-[1.6] text-[#334155] dark:text-[#cbd5e1]">
-                Talk through exam freeze, comparison, or 2am insomnia without clinical scripts. When you need to learn fast, ask Ocita to code animated explainer videos, slides, or quizzes beside your chat.
+              <p className="mx-auto mt-3.5 max-w-[54ch] text-[0.9375rem] leading-[1.65] text-[#334155] dark:text-[#cbd5e1]">
+                Talk through exam freeze, 2am overthinking, or notes that still do not click. When plain text is not enough, build an animated video with sound, a clean slide deck, or a practice quiz right beside your chat.
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -228,7 +228,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   onClick={() => onEnterChat('')}
                   className="group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-[#0f172a] px-5 text-[0.875rem] font-medium text-white transition-opacity duration-150 hover:opacity-90 dark:bg-[#eef2f7] dark:text-[#0b0e14]"
                 >
-                  <span>Start talking</span>
+                  <span>Open the room</span>
                   <ArrowRight
                     className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
                     strokeWidth={1.75}
@@ -238,7 +238,7 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                   href="#chats"
                   className="inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-md border border-slate-300 bg-slate-50 px-4 text-[0.875rem] font-medium text-[#0f172a] transition-colors duration-150 hover:border-slate-400 hover:bg-slate-100 dark:border-white/[0.16] dark:bg-[#131926] dark:text-[#eef2f7] dark:hover:border-white/30 dark:hover:bg-[#192233]"
                 >
-                  Explore scenarios
+                  See real examples
                 </a>
               </div>
 
@@ -289,11 +289,11 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
               transition={{ duration: 0.4, ease: EASE_OUT }}
               className="mb-8 max-w-2xl"
             >
-              <h2 className="font-serif text-[1.95rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[2.45rem]">
-                Built for what students actually type at midnight
+              <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[2.5rem]">
+                What students actually type at 1am
               </h2>
               <p className="mt-2.5 text-[0.9375rem] leading-relaxed text-[#475569] dark:text-[#a6b1c4]">
-                Warm, plain replies without therapy cliches. Ocita reads your pacing, checks before advising, and opens a visual Canvas whenever a concept is easier to see than read.
+                Direct, human replies without therapy cliches. Ocita reads your pace, asks before handing out advice, and opens a side studio when a concept is easier to watch or step through.
               </p>
             </motion.div>
 
@@ -323,11 +323,11 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
                 viewport={VIEWPORT_REVEAL}
                 transition={{ duration: 0.4, ease: EASE_OUT }}
               >
-                <h2 className="font-serif text-[1.95rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[2.45rem]">
-                  Quiet controls when your head is loud
+                <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[2.5rem]">
+                  Tools that stay out of your way
                 </h2>
                 <p className="mt-2.5 max-w-[48ch] text-[0.9375rem] leading-relaxed text-[#475569] dark:text-[#a6b1c4]">
-                  Every control inside Ocita helps cut distractions and turn scattered notes into clear explanations.
+                  Keep the screen calm when you just need to think, or open the side studio to turn rough notes into videos, slides, and recall checks.
                 </p>
               </motion.div>
 
@@ -369,11 +369,11 @@ export function LandingPage({ onEnterChat, onOpenAuth }) {
               viewport={VIEWPORT_REVEAL}
               transition={{ duration: 0.4, ease: EASE_OUT }}
             >
-              <h2 className="font-serif text-[1.95rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[2.45rem]">
-                Clear boundaries when stakes are high
+              <h2 className="font-serif text-[2rem] font-normal leading-[1.12] tracking-[-0.02em] text-[#0f172a] dark:text-[#eef2f7] sm:text-[2.5rem]">
+                Clear lines when things get heavy
               </h2>
               <p className="mt-2.5 max-w-[46ch] text-[0.9375rem] leading-relaxed text-[#475569] dark:text-[#a6b1c4]">
-                Ocita is an AI companion, never a therapist, doctor, or replacement for real people. When a message signals self-harm or crisis, Ocita stops everything else and surfaces real 24/7 human helplines immediately.
+                Ocita is software, never a therapist, doctor, or substitute for people in your life. When a message points to self-harm or crisis, it stops normal chat and puts real 24/7 human helplines on screen right away.
               </p>
 
               <ul className="mt-5 space-y-2.5 text-[0.875rem] text-[#334155] dark:text-[#cbd5e1]">

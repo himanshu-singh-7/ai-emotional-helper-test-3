@@ -100,7 +100,7 @@ export function ChatView() {
   const setGamesOpen = useAppStore((s) => s.setGamesOpen)
   const setBreathing = useAppStore((s) => s.setBreathing)
   const openCanvas = useAppStore((s) => s.openCanvas)
-  const { send } = useChat()
+  const { send, retry } = useChat()
   const endRef = React.useRef(null)
   const hasMounted = React.useRef(false)
 
@@ -151,6 +151,7 @@ export function ChatView() {
                   onStartGame={(game) => setGamesOpen(true, game)}
                   onStartBreathing={() => setBreathing(true)}
                   onOpenArtifact={(artifactId) => openCanvas(artifactId)}
+                  onRetryTurn={() => retry(message.id)}
                 />
               ))}
             </AnimatePresence>

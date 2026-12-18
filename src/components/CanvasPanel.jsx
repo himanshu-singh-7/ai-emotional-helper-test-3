@@ -114,7 +114,7 @@ export function CanvasPanel() {
           aria-label="Study and Presentation Canvas"
           className={cn(
             'fixed inset-0 z-40 flex h-full flex-col border-l border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--card))] md:static md:z-20 md:shrink-0',
-            canvasExpanded ? 'md:w-[66%] lg:w-[64%]' : 'md:w-[48%] lg:w-[48%] lg:max-w-[680px]'
+            canvasExpanded ? 'md:w-[68%] lg:w-[66%]' : 'md:w-[54%] lg:w-[54%] lg:max-w-[780px]'
           )}
         >
           {/* Canvas Top Bar (Claude / ChatGPT Canvas style) */}

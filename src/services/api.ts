@@ -14,13 +14,47 @@ export interface AuthUser {
   name: string
 }
 
+export type SlideLayout =
+  | 'title'
+  | 'editorial'
+  | 'bullets'
+  | 'split'
+  | 'metrics'
+  | 'compare'
+  | 'timeline'
+  | 'quote'
+  | 'summary'
+
+export interface SlideMetric {
+  value: string
+  label: string
+  note?: string
+}
+
+export interface SlideCompareSide {
+  heading: string
+  points: string[]
+}
+
+export interface SlideStep {
+  label: string
+  detail?: string
+}
+
 export interface PresentationSlide {
   id: string
-  layout: 'title' | 'bullets' | 'split' | 'quote' | 'summary'
+  layout: SlideLayout
+  kicker?: string
   title: string
   subtitle?: string
   highlight?: string
   bullets: string[]
+  metrics?: SlideMetric[]
+  compare?: {
+    left: SlideCompareSide
+    right: SlideCompareSide
+  }
+  steps?: SlideStep[]
   speakerNotes?: string
 }
 
@@ -66,6 +100,10 @@ export interface VideoArtifact {
   subject?: string
   theme: 'midnight' | 'chalkboard' | 'porcelain' | 'warm'
   fps?: 30 | 60
+  audio?: {
+    music?: 'warm-pad' | 'study-pulse' | 'ambient-drone' | 'off'
+    sfx?: boolean
+  }
   scenes: VideoScene[]
   code: string
 }
@@ -129,7 +167,10 @@ export interface ChessMoveResponse {
 }
 
 export class ChatError extends Error {
-  constructor(message: string, readonly kind: 'offline' | 'server' | 'empty') {
+  constructor(
+    message: string,
+    readonly kind: 'offline' | 'server' | 'empty' | 'auth' | 'bad_request'
+  ) {
     super(message)
     this.name = 'ChatError'
   }
@@ -153,25 +194,60 @@ function normalizeChatResponse(data: Record<string, unknown>): ChatResponse {
   }
 }
 
-export async function sendChatMessage(
+function recoverPartialReply(raw: string): string {
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<ocita_canvas\b[\s\S]*$/i, '')
+    .replace(/```json\s*\{[\s\S]*"artifact"[\s\S]*$/i, '')
+    .trim()
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function runChatAttempt(
   payload: ChatRequest,
+  stream: boolean,
   callbacks?: ChatStreamCallbacks
 ): Promise<ChatResponse> {
   const controller = new AbortController()
-  let timer = setTimeout(() => controller.abort(), 110000)
+  let timer = setTimeout(() => controller.abort(), stream ? 95000 : 85000)
   const resetTimer = () => {
     clearTimeout(timer)
-    timer = setTimeout(() => controller.abort(), 90000)
+    timer = setTimeout(() => controller.abort(), 75000)
   }
+
+  let accThinking = ''
+  let accReply = ''
 
   try {
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, stream: Boolean(callbacks) }),
+      body: JSON.stringify({ ...payload, stream }),
       signal: controller.signal,
     })
+
+    if (res.status === 401) {
+      const data = await res.json().catch(() => ({}))
+      throw new ChatError(
+        typeof data?.error === 'string' && data.error.trim()
+          ? data.error.trim()
+          : 'Please log in or create an account to chat with Ocita.',
+        'auth'
+      )
+    }
+    if (res.status === 400) {
+      const data = await res.json().catch(() => ({}))
+      throw new ChatError(
+        typeof data?.error === 'string' && data.error.trim()
+          ? data.error.trim()
+          : 'Invalid chat message.',
+        'bad_request'
+      )
+    }
 
     const type = res.headers.get('content-type') || ''
 
@@ -181,46 +257,76 @@ export async function sendChatMessage(
       let buffer = ''
       let finalPayload: Record<string, unknown> | null = null
 
-      while (true) {
-        const { value, done } = await reader.read()
-        if (done) break
-        resetTimer()
-        buffer += decoder.decode(value, { stream: true })
-        const events = buffer.split('\n\n')
-        buffer = events.pop() || ''
+      try {
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) break
+          resetTimer()
+          buffer += decoder.decode(value, { stream: true })
+          const events = buffer.split('\n\n')
+          buffer = events.pop() || ''
 
-        for (const evt of events) {
-          const dataLines = evt
-            .split('\n')
-            .filter((l) => l.startsWith('data:'))
-            .map((l) => l.slice(5).trim())
-          if (!dataLines.length) continue
-          const rawJson = dataLines.join('\n')
-          let parsed: Record<string, unknown>
-          try {
-            parsed = JSON.parse(rawJson)
-          } catch {
-            continue
-          }
-          if (parsed.type === 'status' && (parsed.stage === 'thinking' || parsed.stage === 'canvas')) {
-            callbacks?.onStatus?.(parsed.stage)
-          } else if (parsed.type === 'thinking' && typeof parsed.delta === 'string') {
-            callbacks?.onThinking?.(parsed.delta)
-          } else if (parsed.type === 'reply' && typeof parsed.delta === 'string') {
-            callbacks?.onReply?.(parsed.delta)
-          } else if (parsed.type === 'error') {
-            const msg =
-              typeof parsed.error === 'string' && parsed.error.trim()
-                ? parsed.error.trim()
-                : 'There is no server answer right now.'
-            throw new ChatError(msg, 'server')
-          } else if (parsed.type === 'done') {
-            finalPayload = parsed
+          for (const evt of events) {
+            const dataLines = evt
+              .split('\n')
+              .filter((l) => l.startsWith('data:'))
+              .map((l) => l.slice(5).trim())
+            if (!dataLines.length) continue
+            const rawJson = dataLines.join('\n')
+            let parsed: Record<string, unknown>
+            try {
+              parsed = JSON.parse(rawJson)
+            } catch {
+              continue
+            }
+            if (parsed.type === 'status' && (parsed.stage === 'thinking' || parsed.stage === 'canvas')) {
+              callbacks?.onStatus?.(parsed.stage)
+            } else if (parsed.type === 'thinking' && typeof parsed.delta === 'string') {
+              accThinking += parsed.delta
+              callbacks?.onThinking?.(parsed.delta)
+            } else if (parsed.type === 'reply' && typeof parsed.delta === 'string') {
+              accReply += parsed.delta
+              callbacks?.onReply?.(parsed.delta)
+            } else if (parsed.type === 'error') {
+              const msg =
+                typeof parsed.error === 'string' && parsed.error.trim()
+                  ? parsed.error.trim()
+                  : 'There is no server answer right now.'
+              throw new ChatError(msg, 'server')
+            } else if (parsed.type === 'done') {
+              finalPayload = parsed
+            }
           }
         }
+      } catch (streamErr) {
+        const cleanedPartial = recoverPartialReply(accReply)
+        if (cleanedPartial.length >= 60) {
+          return {
+            reply: cleanedPartial,
+            thinking: accThinking.trim() || undefined,
+            mood: payload.mood || undefined,
+            options: [],
+            inviteGame: 'none',
+            inviteBreathing: false,
+            artifact: null,
+          }
+        }
+        throw streamErr
       }
 
       if (!finalPayload) {
+        const cleanedPartial = recoverPartialReply(accReply)
+        if (cleanedPartial.length >= 40) {
+          return {
+            reply: cleanedPartial,
+            thinking: accThinking.trim() || undefined,
+            mood: payload.mood || undefined,
+            options: [],
+            inviteGame: 'none',
+            inviteBreathing: false,
+            artifact: null,
+          }
+        }
         throw new ChatError('The reply stream ended early.', 'empty')
       }
       return normalizeChatResponse(finalPayload)
@@ -248,6 +354,43 @@ export async function sendChatMessage(
   } finally {
     clearTimeout(timer)
   }
+}
+
+export async function sendChatMessage(
+  payload: ChatRequest,
+  callbacks?: ChatStreamCallbacks
+): Promise<ChatResponse> {
+  const attempts: Array<{ stream: boolean; delayMs: number }> = callbacks
+    ? [
+        { stream: true, delayMs: 0 },
+        { stream: true, delayMs: 650 },
+        { stream: false, delayMs: 1400 },
+      ]
+    : [
+        { stream: false, delayMs: 0 },
+        { stream: false, delayMs: 750 },
+      ]
+
+  let lastError: unknown = null
+  for (let i = 0; i < attempts.length; i++) {
+    const { stream, delayMs } = attempts[i]
+    if (delayMs > 0) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break
+      await sleep(delayMs)
+    }
+    try {
+      return await runChatAttempt(payload, stream, stream ? callbacks : undefined)
+    } catch (err) {
+      lastError = err
+      if (err instanceof ChatError && (err.kind === 'auth' || err.kind === 'bad_request')) {
+        throw err
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new ChatError('Ocita cannot reach the server.', 'offline')
 }
 
 export async function requestChessMove(fen: string, mood?: string | null): Promise<ChessMoveResponse> {

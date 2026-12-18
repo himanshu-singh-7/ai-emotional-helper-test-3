@@ -110,8 +110,14 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     min-height: 100dvh;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .font-serif {
+    font-optical-sizing: auto;
+    font-variation-settings: "opsz" 48;
   }
 
   ::selection {
@@ -234,6 +240,17 @@
 
   .overlay-scroll {
     overscroll-behavior: contain;
+  }
+
+  .studio-checker {
+    background-color: #080b12;
+    background-image:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.024) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.024) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.024) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.024) 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
   }
 }
 

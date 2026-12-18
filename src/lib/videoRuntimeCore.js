@@ -197,13 +197,29 @@ function wrapTextLines(ctx, str, maxWidth) {
   return lines
 }
 
-export function createVideoApi({ ctx, timing, themeKey = 'midnight', subject = '' }) {
+const FONT_SANS = '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+const FONT_SERIF = '"Newsreader", Georgia, serif'
+const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
+
+export function createVideoApi({
+  ctx,
+  timing,
+  themeKey = 'midnight',
+  subject = '',
+  fps = 30,
+  onSfx,
+}) {
   const colors = VIDEO_THEMES[themeKey] || VIDEO_THEMES.midnight
+  const safeFps = fps === 60 ? 60 : 30
 
   const api = {
     t: timing.t,
     duration: timing.duration,
     progress: timing.progress,
+    fps: safeFps,
+    frame: Math.round(timing.t * safeFps),
+    totalFrames: Math.max(1, Math.round(timing.duration * safeFps)),
+    sceneFrame: Math.round(timing.st * safeFps),
     sceneIndex: timing.sceneIndex,
     sceneId: timing.sceneId,
     scene: timing.scene,
@@ -214,6 +230,11 @@ export function createVideoApi({ ctx, timing, themeKey = 'midnight', subject = '
     H: VIDEO_HEIGHT,
     cx: VIDEO_WIDTH / 2,
     cy: VIDEO_HEIGHT / 2,
+    fonts: {
+      sans: FONT_SANS,
+      serif: FONT_SERIF,
+      mono: FONT_MONO,
+    },
     colors,
     clamp,
     lerp,
@@ -222,6 +243,71 @@ export function createVideoApi({ ctx, timing, themeKey = 'midnight', subject = '
     easeIn,
     spring,
     sub,
+
+    sfx(type = 'pop', cueId = '') {
+      if (typeof onSfx === 'function') {
+        const key = cueId ? `${timing.sceneId}:${cueId}` : `${timing.sceneId}:${type}`
+        onSfx(type, key)
+      }
+    },
+
+    camera(opts = {}, drawFn) {
+      if (typeof opts === 'function') {
+        drawFn = opts
+        opts = {}
+      }
+      if (typeof drawFn !== 'function') return
+      const {
+        zoom = 1,
+        panX = 0,
+        panY = 0,
+        focusX = VIDEO_WIDTH / 2,
+        focusY = VIDEO_HEIGHT / 2,
+      } = opts || {}
+      ctx.save()
+      ctx.translate(focusX + panX, focusY + panY)
+      if (zoom !== 1 && typeof ctx.scale === 'function') {
+        ctx.scale(zoom, zoom)
+      }
+      ctx.translate(-focusX, -focusY)
+      try {
+        drawFn()
+      } finally {
+        ctx.restore()
+      }
+    },
+
+    layer(opts = {}, drawFn) {
+      if (typeof opts === 'function') {
+        drawFn = opts
+        opts = {}
+      }
+      if (typeof drawFn !== 'function') return
+      const {
+        alpha = 1,
+        x = 0,
+        y = 0,
+        scale = 1,
+        rotate = 0,
+        originX = VIDEO_WIDTH / 2,
+        originY = VIDEO_HEIGHT / 2,
+      } = opts || {}
+      const a = clamp(alpha)
+      if (a <= 0.001) return
+      ctx.save()
+      ctx.globalAlpha *= a
+      if (x !== 0 || y !== 0 || scale !== 1 || rotate !== 0) {
+        ctx.translate(originX + x, originY + y)
+        if (rotate !== 0) ctx.rotate(rotate)
+        if (scale !== 1 && typeof ctx.scale === 'function') ctx.scale(scale, scale)
+        ctx.translate(-originX, -originY)
+      }
+      try {
+        drawFn()
+      } finally {
+        ctx.restore()
+      }
+    },
 
     clear(bgColor) {
       ctx.save()
@@ -270,7 +356,7 @@ export function createVideoApi({ ctx, timing, themeKey = 'midnight', subject = '
         align = 'left',
         baseline = 'alphabetic',
         weight = '500',
-        font = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        font = FONT_SANS,
         maxWidth,
         lineHeight = 1.38,
         alpha = 1,
@@ -293,21 +379,123 @@ export function createVideoApi({ ctx, timing, themeKey = 'midnight', subject = '
       ctx.restore()
     },
 
-    title(heading, subtitle = '', alpha = 1) {
+    kineticText(str, x, y, opts = {}) {
+      const {
+        progress = 1,
+        stagger = 0.08,
+        size = 34,
+        color = colors.ink,
+        align = 'center',
+        weight = '600',
+        font = FONT_SANS,
+        lineHeight = 1.28,
+        alpha = 1,
+      } = opts
+      const words = String(str ?? '').trim().split(/\s+/).filter(Boolean)
+      if (words.length === 0) return
+      ctx.save()
+      ctx.font = `${weight} ${size}px ${font}`
+      const spaceW = ctx.measureText(' ').width
+      const widths = words.map((w) => ctx.measureText(w).width)
+      const totalW = widths.reduce((acc, w) => acc + w, 0) + spaceW * Math.max(0, words.length - 1)
+      let cursorX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = color
+      const span = Math.max(0.22, 1 - stagger * Math.max(0, words.length - 1))
+      words.forEach((word, idx) => {
+        const start = Math.min(0.85, idx * stagger)
+        const wp = easeOut(sub(progress, start, Math.min(1, start + span)))
+        const offsetY = (1 - wp) * (size * 0.42)
+        ctx.globalAlpha = clamp(alpha) * wp
+        ctx.fillText(word, cursorX, y + offsetY)
+        cursorX += widths[idx] + spaceW
+      })
+      ctx.restore()
+    },
+
+    kicker(label, x, y, opts = {}) {
+      const { color = colors.accent, alpha = 1, align = 'center' } = opts
+      const text = String(label ?? '')
+      if (!text) return
+      ctx.save()
+      ctx.globalAlpha *= clamp(alpha)
+      ctx.font = `500 13px ${FONT_MONO}`
+      const textW = ctx.measureText(text).width
+      const boxW = textW + 24
+      const bx = align === 'center' ? x - boxW / 2 : align === 'right' ? x - boxW : x
+      roundRectPath(ctx, bx, y - 13, boxW, 26, 6)
+      ctx.fillStyle = colors.surface
+      ctx.fill()
+      ctx.strokeStyle = colors.border
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.fillStyle = color
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(text, bx + boxW / 2, y + 0.5)
+      ctx.restore()
+    },
+
+    counter(from, to, x, y, opts = {}) {
+      const {
+        progress = 1,
+        decimals = 0,
+        prefix = '',
+        suffix = '',
+        size = 52,
+        color = colors.ink,
+        align = 'center',
+        label = '',
+        alpha = 1,
+      } = opts
+      const p = easeOut(clamp(progress))
+      const raw = lerp(Number(from) || 0, Number(to) || 0, p)
+      const factor = Math.pow(10, decimals)
+      const val = (Math.round(raw * factor) / factor).toFixed(decimals)
+      api.text(`${prefix}${val}${suffix}`, x, y, {
+        size,
+        weight: '600',
+        font: FONT_MONO,
+        color,
+        align,
+        baseline: 'middle',
+        alpha,
+      })
+      if (label) {
+        api.text(label, x, y + size * 0.65, {
+          size: 16,
+          weight: '500',
+          font: FONT_SANS,
+          color: colors.muted,
+          align,
+          baseline: 'middle',
+          alpha: alpha * 0.9,
+        })
+      }
+    },
+
+    title(heading, subtitle = '', alpha = 1, opts = {}) {
       const a = clamp(alpha)
-      const slideY = (1 - easeOut(a)) * 14
-      api.text(heading, VIDEO_WIDTH / 2, 74 + slideY, {
-        size: 38,
-        weight: '700',
+      const slideY = (1 - easeOut(a)) * 12
+      const { kickerText = '', serif = false } = opts
+      if (kickerText) {
+        api.kicker(kickerText, VIDEO_WIDTH / 2, 34 + slideY, { alpha: a })
+      }
+      api.text(heading, VIDEO_WIDTH / 2, (kickerText ? 76 : 68) + slideY, {
+        size: serif ? 42 : 36,
+        weight: serif ? '500' : '700',
+        font: serif ? FONT_SERIF : FONT_SANS,
         color: colors.ink,
         align: 'center',
         baseline: 'middle',
         alpha: a,
       })
       if (subtitle) {
-        api.text(subtitle, VIDEO_WIDTH / 2, 114 + slideY, {
-          size: 20,
+        api.text(subtitle, VIDEO_WIDTH / 2, (kickerText ? 116 : 108) + slideY, {
+          size: 19,
           weight: '400',
+          font: FONT_SANS,
           color: colors.muted,
           align: 'center',
           baseline: 'middle',
@@ -669,6 +857,258 @@ export function createVideoApi({ ctx, timing, themeKey = 'midnight', subject = '
       })
       ctx.restore()
     },
+
+    callout(title, body, x, y, w, h, opts = {}) {
+      const { accent = colors.accent, progress = 1, alpha = 1 } = opts
+      const p = easeOut(clamp(progress))
+      const slide = (1 - p) * 10
+      api.card(x, y + slide, w, h, {
+        fill: colors.surface,
+        stroke: colors.border,
+        radius: 14,
+        alpha: alpha * p,
+      })
+      ctx.save()
+      ctx.globalAlpha *= clamp(alpha) * p
+      roundRectPath(ctx, x + 14, y + 16 + slide, 4, Math.max(12, h - 32), 2)
+      ctx.fillStyle = accent
+      ctx.fill()
+      ctx.restore()
+      api.text(title, x + 32, y + 30 + slide, {
+        size: 18,
+        weight: '600',
+        color: colors.ink,
+        maxWidth: w - 52,
+        alpha: alpha * p,
+      })
+      if (body) {
+        api.text(body, x + 32, y + 60 + slide, {
+          size: 16,
+          weight: '400',
+          color: colors.muted,
+          maxWidth: w - 52,
+          lineHeight: 1.45,
+          alpha: alpha * p,
+        })
+      }
+    },
+
+    codeBlock(lines = [], x, y, w, h, opts = {}) {
+      const { highlightLine = -1, title = '', progress = 1, alpha = 1 } = opts
+      const p = easeOut(clamp(progress))
+      api.card(x, y, w, h, { fill: colors.surface, stroke: colors.border, radius: 14, alpha: alpha * p })
+      let topY = y + 22
+      if (title) {
+        api.text(title, x + 22, y + 26, {
+          size: 13,
+          weight: '500',
+          font: FONT_MONO,
+          color: colors.muted,
+          alpha: alpha * p,
+        })
+        api.line(x + 1, y + 42, x + w - 1, y + 42, { color: colors.border, width: 1, alpha: alpha * p })
+        topY = y + 62
+      }
+      const rowH = Math.min(34, Math.max(24, (h - (topY - y) - 18) / Math.max(1, lines.length)))
+      lines.forEach((line, idx) => {
+        const lp = easeOut(sub(p, idx * 0.06, Math.min(1, idx * 0.06 + 0.45)))
+        const ly = topY + idx * rowH
+        if (idx === highlightLine) {
+          ctx.save()
+          ctx.globalAlpha *= clamp(alpha) * lp * 0.16
+          roundRectPath(ctx, x + 10, ly - rowH * 0.52, w - 20, rowH - 2, 6)
+          ctx.fillStyle = colors.accent
+          ctx.fill()
+          ctx.restore()
+        }
+        api.text(String(idx + 1).padStart(2, '0'), x + 22, ly, {
+          size: 14,
+          font: FONT_MONO,
+          color: idx === highlightLine ? colors.accent : colors.muted,
+          baseline: 'middle',
+          alpha: alpha * lp * 0.85,
+        })
+        api.text(String(line ?? ''), x + 56, ly, {
+          size: 15,
+          weight: idx === highlightLine ? '600' : '400',
+          font: FONT_MONO,
+          color: idx === highlightLine ? colors.ink : colors.muted,
+          baseline: 'middle',
+          alpha: alpha * lp,
+        })
+      })
+    },
+
+    timelineTrack(steps = [], x, y, w, opts = {}) {
+      const { activeIndex = 0, progress = 1, alpha = 1 } = opts
+      if (!Array.isArray(steps) || steps.length === 0) return
+      const p = easeOut(clamp(progress))
+      const count = steps.length
+      const spanW = Math.max(120, w)
+      const stepDist = count > 1 ? spanW / (count - 1) : 0
+      const startX = count > 1 ? x : x + spanW / 2
+
+      if (count > 1) {
+        api.line(startX, y, startX + spanW, y, { color: colors.border, width: 3, alpha: alpha * p })
+        const activeFrac = clamp(activeIndex / (count - 1))
+        api.line(startX, y, startX + spanW * activeFrac * p, y, {
+          color: colors.accent,
+          width: 3.5,
+          alpha: alpha * p,
+        })
+      }
+
+      steps.forEach((step, idx) => {
+        const sx = count > 1 ? startX + idx * stepDist : startX
+        const spStep = easeOut(sub(p, idx * 0.08, Math.min(1, idx * 0.08 + 0.5)))
+        const active = idx === activeIndex
+        const done = idx < activeIndex
+        const label = typeof step === 'string' ? step : step?.title || step?.label || `Step ${idx + 1}`
+        const r = active ? 22 : 16
+        api.circle(sx, y, r, {
+          fill: active ? colors.accent : done ? colors.green : colors.surface,
+          stroke: active ? colors.ink : done ? colors.green : colors.border,
+          width: active ? 2.5 : 1.75,
+          alpha: alpha * spStep,
+          label: String(idx + 1),
+          labelColor: active || done ? '#08101c' : colors.ink,
+          labelSize: active ? 16 : 14,
+        })
+        api.text(label, sx, y + 40, {
+          size: active ? 16 : 14,
+          weight: active ? '600' : '400',
+          color: active ? colors.ink : colors.muted,
+          align: 'center',
+          maxWidth: Math.max(110, stepDist - 16),
+          alpha: alpha * spStep,
+        })
+      })
+    },
+
+    arrayRow(items = [], x, y, opts = {}) {
+      const {
+        activeIndex = -1,
+        lowIndex = -1,
+        highIndex = -1,
+        foundIndex = -1,
+        cellW = 86,
+        cellH = 74,
+        gap = 12,
+        progress = 1,
+        alpha = 1,
+      } = opts
+      if (!Array.isArray(items) || items.length === 0) return
+      const p = easeOut(clamp(progress))
+      items.forEach((val, idx) => {
+        const cxCell = x + idx * (cellW + gap)
+        const cp = easeOut(sub(p, idx * 0.04, Math.min(1, idx * 0.04 + 0.55)))
+        const inRange =
+          lowIndex === -1 && highIndex === -1 ? true : idx >= lowIndex && idx <= highIndex
+        const isFound = idx === foundIndex
+        const isActive = idx === activeIndex
+        const fill = isFound
+          ? colors.green
+          : isActive
+            ? colors.accent
+            : inRange
+              ? colors.surface
+              : colors.bg
+        const stroke = isFound
+          ? '#ffffff'
+          : isActive
+            ? '#ffffff'
+            : inRange
+              ? colors.border
+              : colors.grid
+        const labelColor = isFound || isActive ? '#08101c' : inRange ? colors.ink : colors.muted
+        api.rect(cxCell, y + (1 - cp) * 14, cellW, cellH, {
+          fill,
+          stroke,
+          width: isFound || isActive ? 2.5 : 1.5,
+          radius: 10,
+          label: String(val),
+          labelColor,
+          labelSize: 22,
+          alpha: alpha * cp * (inRange ? 1 : 0.45),
+        })
+        api.text(String(idx), cxCell + cellW / 2, y + cellH + 18, {
+          size: 12,
+          font: FONT_MONO,
+          color: colors.muted,
+          align: 'center',
+          alpha: alpha * cp * 0.85,
+        })
+        const tags = []
+        if (idx === lowIndex) tags.push('lo')
+        if (idx === activeIndex) tags.push('mid')
+        if (idx === highIndex) tags.push('hi')
+        if (tags.length > 0) {
+          api.kicker(tags.join('·'), cxCell + cellW / 2, y - 20, {
+            color: isFound ? colors.green : colors.accent,
+            alpha: alpha * cp,
+          })
+        }
+      })
+    },
+
+    wave(fn, x, y, w, h, opts = {}) {
+      const {
+        amplitude = h * 0.35,
+        freq = 2,
+        phase = 0,
+        color = colors.accent,
+        width = 3,
+        progress = 1,
+        baseline = true,
+        alpha = 1,
+      } = opts
+      const p = clamp(progress)
+      if (p <= 0) return
+      const midY = y + h / 2
+      if (baseline) {
+        api.line(x, midY, x + w, midY, { color: colors.border, width: 1, dashed: true, alpha: alpha * 0.7 })
+      }
+      const waveFn = typeof fn === 'function' ? fn : (u) => Math.sin(u * Math.PI * 2 * freq + phase)
+      const steps = Math.max(24, Math.round(160 * p))
+      ctx.save()
+      ctx.globalAlpha *= clamp(alpha)
+      ctx.strokeStyle = color
+      ctx.lineWidth = width
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      for (let i = 0; i <= steps; i++) {
+        const u = (i / steps) * p
+        const px = x + u * w
+        const py = midY - waveFn(u) * amplitude
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.stroke()
+      ctx.restore()
+    },
+
+    captionBar(text, opts = {}) {
+      if (!text) return
+      const { alpha = 1 } = opts
+      const a = clamp(alpha)
+      api.card(140, VIDEO_HEIGHT - 82, VIDEO_WIDTH - 280, 56, {
+        fill: colors.surface,
+        stroke: colors.border,
+        radius: 10,
+        alpha: a * 0.92,
+      })
+      api.text(String(text), VIDEO_WIDTH / 2, VIDEO_HEIGHT - 54, {
+        size: 17,
+        weight: '500',
+        font: FONT_SANS,
+        color: colors.ink,
+        align: 'center',
+        baseline: 'middle',
+        maxWidth: VIDEO_WIDTH - 320,
+        alpha: a,
+      })
+    },
   }
 
   return api
@@ -885,8 +1325,8 @@ export function compileVideoRenderer(code) {
   }
 }
 
-export function renderVideoFrame({ ctx, compiledFn, timing, themeKey, subject }) {
-  const api = createVideoApi({ ctx, timing, themeKey, subject })
+export function renderVideoFrame({ ctx, compiledFn, timing, themeKey, subject, fps = 30, onSfx }) {
+  const api = createVideoApi({ ctx, timing, themeKey, subject, fps, onSfx })
   ctx.save()
   try {
     compiledFn(ctx, api)
@@ -910,38 +1350,19 @@ api.clear();
 api.grid(64, 0.06);
 const idx = api.sceneIndex;
 const cur = SCENES[idx] || { title: api.scene.title, caption: api.scene.caption };
-api.title(idx === 0 ? ${safeTitle} : cur.title, idx === 0 ? cur.title : "", api.easeOut(api.sp));
-api.badge("SCENE " + (idx + 1) + " / " + SCENES.length, 640, 86, api.colors.accent);
-api.card(210, 220, 860, 300, { alpha: api.sub(api.sp, 0.05, 0.3), radius: 18 });
-const count = Math.max(1, SCENES.length);
-const step = Math.min(140, 860 / count);
-for (let i = 0; i < count; i++) {
-  const nx = 640 + (i - (count - 1) / 2) * step;
-  const ny = 300;
-  const active = i === idx;
-  const revealed = api.sub(api.sp, i / (count + 2), Math.min(1, (i + 1.2) / (count + 2)));
-  api.circle(nx, ny, active ? 24 : 17, {
-    fill: active ? api.colors.accent : i < idx ? api.colors.green : api.colors.surface,
-    stroke: active ? api.colors.ink : api.colors.accent,
-    width: active ? 3 : 2,
-    alpha: 0.25 + 0.75 * revealed,
-    label: String(i + 1),
-  });
-}
-api.text(cur.title || "", 640, 400, {
-  size: 30,
-  weight: "700",
-  color: api.colors.ink,
-  align: "center",
-  maxWidth: 760,
-  alpha: api.sub(api.sp, 0.12, 0.45),
+const enter = api.easeOut(api.sub(api.sp, 0, 0.35));
+if (api.sp > 0.08 && api.sp < 0.16) api.sfx("pop", "enter-" + idx);
+api.title(idx === 0 ? ${safeTitle} : cur.title, idx === 0 ? cur.title : "", enter, {
+  kickerText: "Scene " + (idx + 1) + " of " + SCENES.length,
+  serif: true,
 });
-api.text(cur.caption || "", 640, 460, {
-  size: 20,
-  color: api.colors.muted,
-  align: "center",
-  maxWidth: 780,
-  alpha: api.sub(api.sp, 0.25, 0.6),
+api.camera({ zoom: 1 + 0.018 * api.sp }, () => {
+  api.card(140, 175, 1000, 390, { alpha: 0.96, radius: 18 });
+  api.timelineTrack(SCENES, 220, 265, 840, { activeIndex: idx, progress: api.sub(api.sp, 0.04, 0.52) });
+  api.callout(cur.title || "Key step", cur.caption || "", 200, 365, 880, 155, {
+    accent: idx === SCENES.length - 1 ? api.colors.green : api.colors.accent,
+    progress: api.sub(api.sp, 0.14, 0.65),
+  });
 });`
 }
 

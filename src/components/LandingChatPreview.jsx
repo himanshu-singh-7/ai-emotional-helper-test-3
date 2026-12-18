@@ -101,8 +101,9 @@ const SHOWCASE_THREADS = [
 
 const HERO_MODES = [
   { id: 'chat', label: 'Emotional chat', shortLabel: 'Chat', icon: Wind },
-  { id: 'video', label: 'Canvas Video', shortLabel: 'Video', icon: Clapperboard },
-  { id: 'quiz', label: 'Notes & Quiz', shortLabel: 'Quiz', icon: ListChecks },
+  { id: 'video', label: 'Video Studio', shortLabel: 'Video', icon: Clapperboard },
+  { id: 'slides', label: 'Smart Slides', shortLabel: 'Slides', icon: FileText },
+  { id: 'quiz', label: 'Quiz', shortLabel: 'Quiz', icon: ListChecks },
 ]
 
 function AnimatedBinarySearchPreview({ reduceMotion }) {
@@ -124,16 +125,18 @@ function AnimatedBinarySearchPreview({ reduceMotion }) {
   const active = states[step]
 
   return (
-    <div className="flex h-full flex-col justify-between rounded-xl border border-slate-700/70 bg-[#0b101b] p-4 text-[#edf2fb]">
-      <div className="flex items-center justify-between gap-2 text-[0.75rem]">
+    <div className="flex h-full flex-col justify-between rounded-xl border border-slate-700/70 bg-[#0b101b] p-3.5 text-[#edf2fb]">
+      <div className="flex items-center justify-between gap-2 text-[0.72rem]">
         <span className="inline-flex items-center gap-1.5 font-medium text-[#7ab8ff]">
           <Clapperboard className="h-3.5 w-3.5" />
-          <span>Binary Search Visualized</span>
+          <span>Binary Search · 1280×720</span>
         </span>
-        <span className="font-mono text-[#cbd5e1]">Target: {target}</span>
+        <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[0.65rem] text-[#cbd5e1]">
+          Warm Rhodes + SFX
+        </span>
       </div>
 
-      <div className="my-4 grid grid-cols-8 gap-1.5">
+      <div className="my-3 grid grid-cols-8 gap-1.5">
         {values.map((val, idx) => {
           const inRange = idx >= active.lo && idx <= active.hi
           const isMid = idx === active.mid
@@ -142,7 +145,7 @@ function AnimatedBinarySearchPreview({ reduceMotion }) {
             <div
               key={val}
               className={cn(
-                'flex h-11 flex-col items-center justify-center rounded-md border font-mono text-[0.8125rem] font-semibold transition-all duration-300',
+                'flex h-10 flex-col items-center justify-center rounded-md border font-mono text-[0.8rem] font-semibold transition-all duration-300',
                 found
                   ? 'border-[#34d399] bg-[#34d399]/20 text-[#6ee7b7]'
                   : isMid
@@ -158,22 +161,38 @@ function AnimatedBinarySearchPreview({ reduceMotion }) {
         })}
       </div>
 
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded bg-[#60a5fa] text-[#09101d]">
-            <Play className="ml-0.5 h-3 w-3" fill="currentColor" />
+      {/* Mini Remotion-style Multi-Track Timeline Preview */}
+      <div className="space-y-1.5 rounded-lg border border-white/10 bg-[#080c15] p-2">
+        <div className="grid grid-cols-3 gap-1 text-[0.65rem]">
+          {['1. Bounds', '2. Midpoint', '3. O(log n)'].map((lbl, idx) => (
+            <div
+              key={lbl}
+              className={cn(
+                'truncate rounded border px-1.5 py-0.5 font-medium',
+                idx === step
+                  ? 'border-[#60a5fa] bg-[#60a5fa]/20 text-white'
+                  : 'border-white/10 bg-white/[0.03] text-[#94a3b8]'
+              )}
+            >
+              {lbl}
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 pt-0.5">
+          <span className="flex h-5 w-5 items-center justify-center rounded bg-[#60a5fa] text-[#09101d]">
+            <Play className="ml-0.5 h-2.5 w-2.5" fill="currentColor" />
           </span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
             <div
               className="h-full rounded-full bg-[#60a5fa] transition-all duration-500"
               style={{ width: `${((step + 1) / states.length) * 100}%` }}
             />
           </div>
-          <span className="font-mono text-[0.75rem] tabular-nums text-[#cbd5e1]">
+          <span className="font-mono text-[0.6875rem] tabular-nums text-[#cbd5e1]">
             0:0{(step + 1) * 5} / 0:15
           </span>
         </div>
-        <p className="text-[0.75rem] text-[#e2e8f0]">{active.note}</p>
+        <p className="truncate text-[0.72rem] text-[#cbd5e1]">{active.note}</p>
       </div>
     </div>
   )
@@ -386,6 +405,54 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                   </div>
                   <AnimatedBinarySearchPreview reduceMotion={disabled} />
                 </motion.div>
+              ) : mode === 'slides' ? (
+                <motion.div
+                  key="hero-mode-slides"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                  className="grid gap-4 lg:grid-cols-[0.95fr_1.1fr]"
+                >
+                  <div className="space-y-3">
+                    <div className="flex justify-end">
+                      <div className="max-w-[90%] rounded-xl rounded-br-sm border border-slate-200 bg-slate-100 px-3.5 py-2 text-[0.8125rem] text-[#0f172a] dark:border-white/[0.08] dark:bg-[#182030] dark:text-[#eef2f7]">
+                        Turn my cellular respiration notes into a clean presentation.
+                      </div>
+                    </div>
+                    <div className="flex gap-2.5">
+                      <PresenceMark size={22} className="mt-0.5 text-[#2563eb] dark:text-[#6ba8ea]" />
+                      <p className="text-[0.8125rem] leading-[1.6] text-[#1e293b] dark:text-[#d6dfec]">
+                        Built a 6-slide deck mixing cover, metrics, comparison, and step layouts. Switch any slide layout or export to HTML on the right.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/[0.1] dark:bg-[#0c111d]">
+                    <div className="flex items-center justify-between text-[0.7rem] text-[#475569] dark:text-[#94a3b8]">
+                      <span>Aerobic vs Anaerobic</span>
+                      <span className="font-mono">03 / 06 · Compare</span>
+                    </div>
+                    <h4 className="mt-2 font-serif text-[1.125rem] font-medium text-[#0f172a] dark:text-[#eef2f7]">
+                      Where the ATP yield actually comes from
+                    </h4>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-[0.72rem]">
+                      <div className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-[#22304b] dark:bg-[#121a2b]">
+                        <p className="font-semibold text-[#2563eb] dark:text-[#7ab8ff]">Aerobic</p>
+                        <p className="mt-1 font-mono text-[0.875rem] font-semibold tabular-nums text-[#0f172a] dark:text-[#eef2f7]">
+                          30-32 ATP
+                        </p>
+                        <p className="mt-0.5 text-[#475569] dark:text-[#9aa7bf]">Uses oxygen · slower</p>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-[#22304b] dark:bg-[#0f1624]">
+                        <p className="font-semibold text-[#0f172a] dark:text-[#eef2f7]">Fermentation</p>
+                        <p className="mt-1 font-mono text-[0.875rem] font-semibold tabular-nums text-[#0f172a] dark:text-[#eef2f7]">
+                          2 ATP
+                        </p>
+                        <p className="mt-0.5 text-[#475569] dark:text-[#9aa7bf]">No oxygen · fast burst</p>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
               ) : mode === 'quiz' ? (
                 <motion.div
                   key="hero-mode-quiz"
@@ -495,7 +562,13 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                onOpenChat(heroDraft.trim() || activeThread.starterDraft)
+                const fallbackDraft =
+                  mode === 'slides'
+                    ? 'Make a slide presentation on cellular respiration'
+                    : mode === 'quiz'
+                      ? 'Make an interactive quiz on action potentials'
+                      : activeThread.starterDraft
+                onOpenChat(heroDraft.trim() || fallbackDraft)
               }}
               className="mt-4 flex items-center gap-2 rounded-xl border border-slate-300/90 bg-slate-50 px-3 py-1.5 focus-within:border-[#2563eb] dark:border-white/[0.12] dark:bg-[#0c1018] dark:focus-within:border-[#6ba8ea] sm:mt-5 sm:py-2"
             >
@@ -505,10 +578,12 @@ export function HeroAppPreview({ onOpenChat, reduceMotion = false }) {
                 onChange={(e) => setHeroDraft(e.target.value)}
                 placeholder={
                   mode === 'video'
-                    ? 'Ask Ocita to code an explainer video...'
-                    : mode === 'quiz'
-                      ? 'Ask for a study quiz or slide deck...'
-                      : 'Write what is on your mind...'
+                    ? 'Describe a concept to animate in Video Studio...'
+                    : mode === 'slides'
+                      ? 'Topic or notes for a Smart Slides deck...'
+                      : mode === 'quiz'
+                        ? 'Paste lecture notes or pick a quiz topic...'
+                        : 'Write what is on your mind...'
                 }
                 aria-label="Try a prompt in Ocita"
                 className="min-w-0 flex-1 bg-transparent text-[0.8125rem] text-[#0f172a] outline-none placeholder:text-[#475569] dark:text-[#eef2f7] dark:placeholder:text-[#8490a6]"

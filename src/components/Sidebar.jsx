@@ -2,18 +2,23 @@ import React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Plus,
-  Search,
-  SlidersHorizontal,
-  MoreHorizontal,
-  Trash2,
-  Pencil,
-  X,
-  LifeBuoy,
+  Clapperboard,
   Download,
+  LifeBuoy,
+  ListChecks,
   LogIn,
   LogOut,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Plus,
+  Presentation,
+  Search,
+  SlidersHorizontal,
+  Trash2,
   User,
+  X,
 } from 'lucide-react'
 import { useAppStore, sessionToMarkdown } from '@/store/useAppStore.ts'
 import { Brand, PresenceMark } from '@/components/Brand.jsx'
@@ -30,6 +35,14 @@ function downloadSession(session) {
   link.download = `ocita-${session.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'chat'}.md`
   link.click()
   URL.revokeObjectURL(url)
+}
+
+function getLatestArtifactType(session) {
+  for (let i = session.messages.length - 1; i >= 0; i--) {
+    const art = session.messages[i]?.artifact
+    if (art?.type) return art.type
+  }
+  return null
 }
 
 function SessionRow({ session, active, onSelect }) {
@@ -52,6 +65,8 @@ function SessionRow({ session, active, onSelect }) {
     renameSession(session.id, value)
     setEditing(false)
   }
+
+  const artType = getLatestArtifactType(session)
 
   return (
     <div className="group relative">
@@ -78,7 +93,7 @@ function SessionRow({ session, active, onSelect }) {
           onClick={onSelect}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'relative flex w-full flex-col rounded-md py-2 pl-3 pr-8 text-left transition-colors duration-150',
+            'relative flex w-full flex-col rounded-lg py-2 pl-3 pr-8 text-left transition-colors duration-150',
             active
               ? 'bg-[hsl(var(--ink))]/[0.07] text-ink shadow-inset'
               : 'text-soft hover:bg-[hsl(var(--ink))]/[0.04] hover:text-ink'
@@ -88,13 +103,22 @@ function SessionRow({ session, active, onSelect }) {
             <motion.span
               layoutId="sidebar-active-indicator"
               transition={SPRING_SNAPPY}
-              className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[hsl(var(--accent))]"
+              className="absolute bottom-2 left-0 top-2 w-[2px] rounded-full bg-[hsl(var(--accent))]"
             />
           )}
-          <span className="block w-full truncate text-[0.8125rem] font-medium leading-snug">
-            {session.title}
+          <span className="flex w-full items-center gap-1.5">
+            {artType === 'video' ? (
+              <Clapperboard className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+            ) : artType === 'presentation' ? (
+              <Presentation className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+            ) : artType === 'quiz' ? (
+              <ListChecks className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.7} />
+            ) : null}
+            <span className="block flex-1 truncate text-[0.8125rem] font-medium leading-snug">
+              {session.title}
+            </span>
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-[0.72rem] tabular-nums text-soft/85">
+          <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[0.7rem] tabular-nums text-muted-ink">
             <span>
               {session.messages.length === 0
                 ? 'Empty'
@@ -102,7 +126,7 @@ function SessionRow({ session, active, onSelect }) {
                   ? '1 msg'
                   : `${session.messages.length} msgs`}
             </span>
-            <span aria-hidden="true">•</span>
+            <span aria-hidden="true">·</span>
             <span>{relativeTime(session.updatedAt)}</span>
           </span>
         </button>
@@ -214,7 +238,7 @@ function SessionRow({ session, active, onSelect }) {
   )
 }
 
-function SidebarBody({ onClose, onGoLanding }) {
+function SidebarBody({ onClose, onGoLanding, onCollapse }) {
   const sessions = useAppStore((s) => s.sessions)
   const activeId = useAppStore((s) => s.activeId)
   const user = useAppStore((s) => s.user)
@@ -224,17 +248,18 @@ function SidebarBody({ onClose, onGoLanding }) {
   const setAuthOpen = useAppStore((s) => s.setAuthOpen)
   const logout = useAppStore((s) => s.logout)
   const [query, setQuery] = React.useState('')
+  const [filterMode, setFilterMode] = React.useState('all') // 'all' | 'studio'
 
-  const visible = sessions.filter(
-    (s) => s.messages.length > 0 || s.id === activeId
-  )
-  const filtered = query
-    ? visible.filter(
-        (s) =>
-          s.title.toLowerCase().includes(query.toLowerCase()) ||
-          s.messages.some((m) => m.content.toLowerCase().includes(query.toLowerCase()))
-      )
-    : visible
+  const visible = sessions.filter((s) => s.messages.length > 0 || s.id === activeId)
+  const filtered = visible.filter((s) => {
+    if (filterMode === 'studio' && !getLatestArtifactType(s)) return false
+    if (!query) return true
+    const q = query.toLowerCase()
+    return (
+      s.title.toLowerCase().includes(q) ||
+      s.messages.some((m) => m.content.toLowerCase().includes(q))
+    )
+  })
 
   const groups = filtered.reduce((acc, session) => {
     const bucket = dayBucket(session.updatedAt)
@@ -245,7 +270,7 @@ function SidebarBody({ onClose, onGoLanding }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-4 pb-3 pt-4">
+      <div className="flex items-center justify-between px-3.5 pb-3 pt-4">
         {onGoLanding ? (
           <button
             type="button"
@@ -261,11 +286,24 @@ function SidebarBody({ onClose, onGoLanding }) {
         ) : (
           <Brand />
         )}
-        {onClose && (
-          <button type="button" onClick={onClose} className="icon-btn" aria-label="Close menu">
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              className="icon-btn h-8 w-8"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          )}
+          {onClose && (
+            <button type="button" onClick={onClose} className="icon-btn" aria-label="Close menu">
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="space-y-2 px-3">
@@ -275,45 +313,69 @@ function SidebarBody({ onClose, onGoLanding }) {
             createSession()
             onClose?.()
           }}
-          className="press-scale flex h-9 w-full items-center justify-between rounded-lg border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--card))] px-3 text-[0.8125rem] font-medium text-ink shadow-sm transition-colors duration-150 hover:border-[hsl(var(--ink))]/22 hover:bg-[hsl(var(--surface-2))]"
+          className="press-scale flex h-9 w-full items-center justify-between rounded-lg border border-[hsl(var(--ink))]/[0.11] bg-[hsl(var(--card))] px-3 text-[0.8125rem] font-medium text-ink shadow-sm transition-colors duration-150 hover:border-[hsl(var(--ink))]/22 hover:bg-[hsl(var(--surface-2))]"
         >
           <span className="flex items-center gap-2">
             <Plus className="h-4 w-4 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.75} />
-            <span>New chat</span>
+            <span>New session</span>
           </span>
           <span className="font-mono text-[0.6875rem] text-muted-ink">N</span>
         </button>
 
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-ink"
-            strokeWidth={1.5}
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-ink"
+            strokeWidth={1.6}
           />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
             aria-label="Search chats"
-            className="h-9 w-full rounded-md border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] pl-8 pr-3 text-[0.8125rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/50"
+            className="h-8 w-full rounded-md border border-[hsl(var(--ink))]/[0.09] bg-[hsl(var(--surface-2))] pl-8 pr-3 text-[0.8rem] text-ink placeholder:text-muted-ink outline-none transition-colors duration-150 focus:border-[hsl(var(--accent))]/50"
           />
+        </div>
+
+        {/* Manus / Kimi Workspace Filter Tabs */}
+        <div className="flex gap-1 rounded-md border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))]/75 p-0.5">
+          {[
+            { id: 'all', label: 'All threads' },
+            { id: 'studio', label: 'Canvas artifacts' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilterMode(tab.id)}
+              className={cn(
+                'flex-1 rounded py-1 text-[0.72rem] font-medium transition-colors',
+                filterMode === tab.id
+                  ? 'bg-[hsl(var(--card))] text-ink shadow-sm'
+                  : 'text-soft hover:text-ink'
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="overlay-scroll mt-3 flex-1 overflow-y-auto px-3 pb-4">
+      <div className="overlay-scroll mt-2.5 flex-1 overflow-y-auto px-3 pb-4">
         {Object.keys(groups).length === 0 ? (
           <div className="px-3 py-10 text-center">
-            <PresenceMark size={28} className="mx-auto text-muted-ink" />
-            <p className="mt-3 text-[0.8125rem] text-soft">
-              {query ? 'No matching chats' : 'No saved chats yet'}
+            <PresenceMark size={26} className="mx-auto text-muted-ink" />
+            <p className="mt-2.5 text-[0.8rem] text-soft">
+              {query
+                ? 'No matching threads'
+                : filterMode === 'studio'
+                  ? 'No Canvas videos, slides, or quizzes yet'
+                  : 'No saved threads yet'}
             </p>
           </div>
         ) : (
           ['Today', 'Yesterday', 'This week', 'Earlier'].map((bucket) =>
             groups[bucket]?.length ? (
-              <div key={bucket} className="mt-5 first:mt-2">
-                <p className="mb-1.5 px-2.5 text-[0.75rem] font-medium text-muted-ink">
-                  {bucket}
-                </p>
+              <div key={bucket} className="mt-4 first:mt-1.5">
+                <p className="mb-1 px-2.5 text-[0.72rem] font-medium text-muted-ink">{bucket}</p>
                 <div className="space-y-0.5">
                   {groups[bucket].map((session) => (
                     <SessionRow
@@ -333,88 +395,212 @@ function SidebarBody({ onClose, onGoLanding }) {
         )}
       </div>
 
-      <div className="mt-auto space-y-1.5 border-t border-[hsl(var(--ink))]/[0.08] p-3 pb-4">
+      {/* Clean Compact Manus/Kimi Footer */}
+      <div className="mt-auto space-y-2 border-t border-[hsl(var(--ink))]/[0.08] p-3">
         <a
           href="https://findahelpline.com"
           target="_blank"
           rel="noreferrer"
-          className="flex items-start gap-2.5 rounded-lg border border-[hsl(var(--lamp))]/40 bg-[hsl(var(--lamp))]/[0.08] px-3 py-2.5 transition-colors duration-150 hover:bg-[hsl(var(--lamp))]/[0.14]"
+          className="flex items-center justify-between gap-2 rounded-lg border border-[hsl(var(--lamp))]/35 bg-[hsl(var(--lamp))]/[0.07] px-3 py-2 text-[0.75rem] transition-colors duration-150 hover:bg-[hsl(var(--lamp))]/[0.13]"
         >
-          <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--lamp))]" strokeWidth={1.5} />
-          <span className="min-w-0">
-            <span className="block text-[0.8125rem] font-medium leading-snug text-ink">
-              Need help right now
-            </span>
-            <span className="mt-0.5 block text-[0.75rem] leading-snug text-soft">
-              Free helplines, any country
-            </span>
+          <span className="flex items-center gap-2 font-medium text-ink">
+            <LifeBuoy className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--lamp))]" strokeWidth={1.65} />
+            <span>24/7 helplines</span>
           </span>
+          <span className="text-[0.7rem] text-soft">Free</span>
         </a>
 
         {user ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-2.5 py-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--accent))]/15 text-[0.75rem] font-medium text-[hsl(var(--accent))]">
+          <div className="flex items-center justify-between gap-1.5 rounded-lg border border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--surface-2))] px-2.5 py-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--accent))]/15 text-[0.75rem] font-semibold text-[hsl(var(--accent))]">
                 {user.name?.[0]?.toUpperCase() || <User className="h-3.5 w-3.5" strokeWidth={1.5} />}
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-[0.8125rem] font-medium leading-tight text-ink">
+                <span className="block truncate text-[0.8rem] font-medium leading-tight text-ink">
                   {user.name}
                 </span>
-                <span className="block truncate text-[0.75rem] text-muted-ink">{user.email}</span>
+                <span className="block truncate text-[0.7rem] text-muted-ink">
+                  {user.email}
+                </span>
               </span>
             </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(true)
+                  onClose?.()
+                }}
+                title="Preferences"
+                aria-label="Preferences"
+                className="icon-btn h-7 w-7"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  logout()
+                  onClose?.()
+                }}
+                title="Log out"
+                aria-label="Log out"
+                className="icon-btn h-7 w-7"
+              >
+                <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
-                logout()
+                setAuthOpen(true)
                 onClose?.()
               }}
-              title="Log out"
-              aria-label="Log out"
-              className="icon-btn h-8 w-8"
+              className="flex h-9 flex-1 items-center gap-2 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2.5 text-left text-[0.8rem] font-medium text-ink transition-colors duration-150 hover:border-[hsl(var(--ink))]/20"
             >
-              <LogOut className="h-4 w-4" strokeWidth={1.5} />
+              <LogIn className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.6} />
+              <span className="truncate">Log in to sync</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(true)
+                onClose?.()
+              }}
+              title="Preferences"
+              aria-label="Preferences"
+              className="icon-btn h-9 w-9 border border-[hsl(var(--ink))]/[0.1]"
+            >
+              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setAuthOpen(true)
-              onClose?.()
-            }}
-            className="flex h-9 w-full items-center gap-2.5 rounded-md border border-[hsl(var(--ink))]/[0.1] bg-[hsl(var(--surface-2))] px-2.5 text-left text-[0.8125rem] font-medium text-ink transition-colors duration-150 hover:border-[hsl(var(--ink))]/20"
-          >
-            <LogIn className="h-4 w-4 shrink-0 text-[hsl(var(--accent))]" strokeWidth={1.5} />
-            <span className="truncate">Log in to sync memory</span>
-          </button>
         )}
+      </div>
+    </div>
+  )
+}
+
+function SidebarRail({ onExpand, onGoLanding }) {
+  const user = useAppStore((s) => s.user)
+  const createSession = useAppStore((s) => s.createSession)
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen)
+  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
+
+  return (
+    <div className="flex h-full flex-col items-center justify-between py-3">
+      <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          onClick={onGoLanding}
+          title="Ocita overview"
+          aria-label="Back to Ocita overview"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-[hsl(var(--accent))] transition-colors hover:bg-[hsl(var(--ink))]/[0.06]"
+        >
+          <PresenceMark size={24} />
+        </button>
 
         <button
           type="button"
-          onClick={() => {
-            setSettingsOpen(true)
-            onClose?.()
-          }}
-          className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-[0.8125rem] text-soft transition-colors duration-150 hover:bg-[hsl(var(--ink))]/[0.05] hover:text-ink"
+          onClick={onExpand}
+          title="Expand sidebar"
+          aria-label="Expand sidebar"
+          className="icon-btn h-9 w-9"
         >
-          <SlidersHorizontal className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-          <span>Settings</span>
+          <PanelLeftOpen className="h-4 w-4" strokeWidth={1.6} />
         </button>
 
-        <p className="px-2.5 pb-0.5 pt-1.5 text-[0.72rem] leading-snug text-soft/85">
-          AI companion, not therapy • {user ? 'Synced' : 'Local guest'}
-        </p>
+        <button
+          type="button"
+          onClick={() => createSession()}
+          title="New session"
+          aria-label="New session"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[hsl(var(--ink))]/[0.12] bg-[hsl(var(--card))] text-[hsl(var(--accent))] transition-colors hover:bg-[hsl(var(--surface-2))]"
+        >
+          <Plus className="h-4 w-4" strokeWidth={1.8} />
+        </button>
+      </div>
+
+      <div className="flex flex-col items-center gap-2">
+        <a
+          href="https://findahelpline.com"
+          target="_blank"
+          rel="noreferrer"
+          title="24/7 Helplines"
+          aria-label="24/7 Helplines"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[hsl(var(--lamp))]/35 bg-[hsl(var(--lamp))]/[0.08] text-[hsl(var(--lamp))] transition-colors hover:bg-[hsl(var(--lamp))]/[0.16]"
+        >
+          <LifeBuoy className="h-4 w-4" strokeWidth={1.65} />
+        </a>
+
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          title="Preferences"
+          aria-label="Preferences"
+          className="icon-btn h-9 w-9"
+        >
+          <SlidersHorizontal className="h-4 w-4" strokeWidth={1.6} />
+        </button>
+
+        {user ? (
+          <button
+            type="button"
+            onClick={onExpand}
+            title={user.name}
+            aria-label={`Signed in as ${user.name}`}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-[hsl(var(--accent))]/15 text-[0.75rem] font-semibold text-[hsl(var(--accent))]"
+          >
+            {user.name?.[0]?.toUpperCase() || <User className="h-3.5 w-3.5" />}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAuthOpen(true)}
+            title="Log in"
+            aria-label="Log in"
+            className="icon-btn h-9 w-9"
+          >
+            <LogIn className="h-4 w-4" strokeWidth={1.6} />
+          </button>
+        )}
       </div>
     </div>
   )
 }
 
 export function Sidebar({ onGoLanding }) {
+  const canvasOpen = useAppStore((s) => s.canvasOpen)
+  const [manualCollapsed, setManualCollapsed] = React.useState(null)
+
+  // Auto-collapse into sleek 56px Manus/Kimi rail when Canvas studio opens unless user explicitly expanded
+  React.useEffect(() => {
+    setManualCollapsed(null)
+  }, [canvasOpen])
+
+  const collapsed = manualCollapsed !== null ? manualCollapsed : canvasOpen
+
   return (
-    <aside className="relative z-20 hidden h-full w-[272px] shrink-0 border-r border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))] pt-[env(safe-area-inset-top)] md:block">
-      <SidebarBody onGoLanding={onGoLanding} />
+    <aside
+      className={cn(
+        'relative z-20 hidden h-full shrink-0 border-r border-[hsl(var(--ink))]/[0.08] bg-[hsl(var(--background))] pt-[env(safe-area-inset-top)] transition-[width] duration-200 md:block',
+        collapsed ? 'w-[56px]' : 'w-[264px]'
+      )}
+    >
+      {collapsed ? (
+        <SidebarRail
+          onExpand={() => setManualCollapsed(false)}
+          onGoLanding={onGoLanding}
+        />
+      ) : (
+        <SidebarBody
+          onGoLanding={onGoLanding}
+          onCollapse={() => setManualCollapsed(true)}
+        />
+      )}
     </aside>
   )
 }
